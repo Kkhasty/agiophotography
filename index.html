@@ -132,8 +132,8 @@
     // =========================================================================
     const DEFAULT_DATA = {
       settings: {
-        supabaseUrl: 'https://tltjytmdymwwerzmjohf.supabase.co',
-        supabaseAnonKey: 'sb_publishable_MoZrm_Yav93ULH3UksFMlg_A1_Bwzfl',
+        supabaseUrl: 'https://YOUR-NEW-PROJECT-REF.supabase.co',
+        supabaseAnonKey: 'YOUR-NEW-SUPABASE-ANON-KEY',
         studioName: 'Agio Photography',
         tagline: 'Timeless Editorial & Fine Art Photography',
         accentColor: '#C5A059',
@@ -452,7 +452,7 @@ CREATE POLICY "Allow public read/write agio_records"
     // =========================================================================
     // 3. STATE MANAGEMENT & DIRECT SUPABASE REST SYNC ENGINE (NO BACKEND)
     // =========================================================================
-    const STORAGE_KEY = 'agio_photography_supabase_db_v1';
+    const STORAGE_KEY = 'agio_photography_new_supabase_db_v1';
 
     async function agioSupabaseRequest(path, options = {}, overrideConfig = null) {
       const config = overrideConfig || app?.state?.settings || DEFAULT_DATA.settings;
