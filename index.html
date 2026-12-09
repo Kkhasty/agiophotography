@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agio Photography — Kwamo, off Ejisu Road | Booking &amp; Supabase Studio System</title>
+  <title>Agio Photography — Kwamo, off Ejisu Road | Booking &amp; Google Sheets Studio System</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,8 +48,8 @@
   <div class="bg-[#141414] text-stone-300 text-xs py-2 px-4 border-b border-stone-800 no-print">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <span id="supabase-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-        <span id="supabase-status-label" class="text-[11px] text-stone-400">Supabase: Connecting...</span>
+        <span id="sheets-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="sheets-status-label" class="text-[11px] text-stone-400">Google Sheets: Connecting...</span>
       </div>
       <div class="flex items-center gap-3">
         <span class="hidden sm:inline text-stone-400">Agio Photography</span>
@@ -132,8 +132,8 @@
     // =========================================================================
     const DEFAULT_DATA = {
       settings: {
-        supabaseUrl: 'https://nzprygmwxmpaiptrvovc.supabase.co',
-        supabaseAnonKey: 'sb_publishable_iN_lGATFtm58PCLbncnAhg_kEzq6u4q',
+        googleScriptUrl: '',
+        googleSheetId: '',
         studioName: 'Agio Photography',
         tagline: 'Timeless Editorial & Fine Art Photography',
         accentColor: '#C5A059',
@@ -426,88 +426,179 @@
     };
 
     // =========================================================================
-    // 2. SUPABASE SQL SCHEMA (FOR DATABASE SETUP IN SUPABASE SQL EDITOR)
+    // 2. GOOGLE APPS SCRIPT CODE (PASTE INTO GOOGLE SHEET -> EXTENSIONS -> APPS SCRIPT)
     // =========================================================================
-    const SUPABASE_SQL_SCHEMA = `-- Run this SQL once in your Supabase Dashboard -> SQL Editor:
-CREATE TABLE IF NOT EXISTS public.agio_records (
-  id TEXT PRIMARY KEY,
-  collection TEXT NOT NULL,
-  data JSONB NOT NULL,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+    const GOOGLE_APPS_SCRIPT_CODE = `// 1. Open your Google Sheet -> Extensions -> Apps Script
+// 2. Paste this script, click Save, then click Deploy -> New deployment -> Web app
+// 3. Execute as: Me | Who has access: Anyone -> Deploy & copy Web App URL
 
-CREATE INDEX IF NOT EXISTS idx_agio_records_collection ON public.agio_records (collection);
+const COLLECTIONS = [
+  'Bookings',
+  'Customers',
+  'Services',
+  'Photographers',
+  'Reviews',
+  'BlockedSlots',
+  'Inquiries',
+  'Staff',
+  'Settings'
+];
 
-ALTER TABLE public.agio_records ENABLE ROW LEVEL SECURITY;
+function getOrCreateSheet_(collection) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(collection);
+  if (!sheet) {
+    sheet = ss.insertSheet(collection);
+    sheet.appendRow(['id', 'updated_at', 'data_json']);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(['id', 'updated_at', 'data_json']);
+  }
+  return sheet;
+}
 
--- Allow frontend read/write access using the Supabase anon key (customize policies for production Auth)
-DROP POLICY IF EXISTS "Allow public read/write agio_records" ON public.agio_records;
-CREATE POLICY "Allow public read/write agio_records"
-  ON public.agio_records
-  FOR ALL
-  USING (true)
-  WITH CHECK (true);
-`;
+function readAllRecords_() {
+  const records = [];
+  COLLECTIONS.forEach((col) => {
+    const sheet = getOrCreateSheet_(col);
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const rows = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+      rows.forEach((r) => {
+        if (!r[0]) return;
+        let parsed = {};
+        try {
+          parsed = r[2] ? JSON.parse(r[2]) : {};
+        } catch (e) {
+          parsed = {};
+        }
+        records.push({
+          id: String(r[0]),
+          collection: col,
+          updated_at: String(r[1] || ''),
+          data: parsed
+        });
+      });
+    }
+  });
+  return records;
+}
 
-    // =========================================================================
-    // 3. STATE MANAGEMENT & DIRECT SUPABASE REST SYNC ENGINE (NO BACKEND)
-    // =========================================================================
-    const STORAGE_KEY = 'agio_photography_new_supabase_db_v1';
+function upsertRow_(collection, item) {
+  const sheet = getOrCreateSheet_(collection);
+  const id = String(item.id || (collection.toLowerCase() + '_' + Date.now()));
+  item.id = id;
+  const nowIso = new Date().toISOString();
+  const jsonStr = JSON.stringify(item);
+  const lastRow = sheet.getLastRow();
 
-    async function agioSupabaseRequest(path, options = {}, overrideConfig = null) {
-      const config = overrideConfig || app?.state?.settings || DEFAULT_DATA.settings;
-      const baseUrl = String(config.supabaseUrl || '').replace(/\/+$/, '');
-      const anonKey = String(config.supabaseAnonKey || '').trim();
+  if (lastRow > 1) {
+    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat().map(String);
+    const idx = ids.indexOf(id);
+    if (idx !== -1) {
+      sheet.getRange(idx + 2, 1, 1, 3).setValues([[id, nowIso, jsonStr]]);
+      return;
+    }
+  }
+  sheet.appendRow([id, nowIso, jsonStr]);
+}
 
-      if (!baseUrl || !anonKey) {
-        throw new Error('Supabase URL and Anon Key are required.');
+function deleteById_(id) {
+  COLLECTIONS.forEach((col) => {
+    const sheet = getOrCreateSheet_(col);
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat().map(String);
+      for (let i = ids.length - 1; i >= 0; i--) {
+        if (ids[i] === String(id)) {
+          sheet.deleteRow(i + 2);
+        }
       }
+    }
+  });
+}
 
-      const response = await fetch(`${baseUrl}/rest/v1/${path}`, {
-        ...options,
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation',
-          ...(options.headers || {})
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  try {
+    const records = readAllRecords_();
+    return jsonResponse_({ ok: true, records });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message });
+  }
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents || '{}');
+    const action = body.action || 'upsert';
+
+    if (action === 'delete' && body.id) {
+      deleteById_(body.id);
+      return jsonResponse_({ ok: true, deletedId: body.id });
+    }
+
+    if (action === 'upsertMany' && Array.isArray(body.items)) {
+      body.items.forEach((entry) => {
+        if (entry && entry.collection && entry.data) {
+          upsertRow_(entry.collection, entry.data);
         }
       });
+      return jsonResponse_({ ok: true, count: body.items.length });
+    }
+
+    if (body.collection && body.data) {
+      upsertRow_(body.collection, body.data);
+      return jsonResponse_({ ok: true, id: body.data.id });
+    }
+
+    return jsonResponse_({ ok: false, error: 'Unsupported action or payload' });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: err.message });
+  }
+}`;
+
+    // =========================================================================
+    // 3. STATE MANAGEMENT & DIRECT GOOGLE SHEETS SYNC ENGINE
+    // =========================================================================
+    const STORAGE_KEY = 'agio_photography_google_sheets_db_v1';
+
+    async function agioSheetsRequest(payload = null, overrideConfig = null) {
+      const config = overrideConfig || app?.state?.settings || DEFAULT_DATA.settings;
+      const scriptUrl = String(config.googleScriptUrl || '').trim();
+
+      if (!scriptUrl) {
+        throw new Error('Google Apps Script Web App URL is not configured yet.');
+      }
+
+      const isGet = !payload;
+      const response = await fetch(
+        scriptUrl,
+        isGet
+          ? { method: 'GET' }
+          : {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(payload)
+            }
+      );
 
       const text = await response.text();
       let result = null;
       try {
         result = text ? JSON.parse(text) : null;
       } catch (e) {
-        result = { message: text };
+        throw new Error('Invalid response from Google Apps Script. Ensure Web App access is set to Anyone.');
       }
 
-      if (!response.ok) {
-        throw new Error(result?.message || result?.hint || `Supabase error (${response.status})`);
+      if (!response.ok || (result && result.ok === false)) {
+        throw new Error(result?.error || `Google Sheets error (${response.status})`);
       }
 
       return result;
-    }
-
-    async function agioSupabaseAuthLogin(email, password) {
-      const config = app?.state?.settings || DEFAULT_DATA.settings;
-      const baseUrl = String(config.supabaseUrl || '').replace(/\/+$/, '');
-      const anonKey = String(config.supabaseAnonKey || '').trim();
-
-      const response = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
-        method: 'POST',
-        headers: {
-          apikey: anonKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ email, password })
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error_description || data.msg || 'Invalid Supabase Auth credentials.');
-      }
-      return data;
     }
 
     const app = {
@@ -552,9 +643,7 @@ CREATE POLICY "Allow public read/write agio_records"
         if (saved) {
           try {
             this.state = JSON.parse(saved);
-            // Ensure Supabase credentials stay populated if missing in old local cache
-            if (!this.state.settings.supabaseUrl) this.state.settings.supabaseUrl = DEFAULT_DATA.settings.supabaseUrl;
-            if (!this.state.settings.supabaseAnonKey) this.state.settings.supabaseAnonKey = DEFAULT_DATA.settings.supabaseAnonKey;
+            this.state.settings = { ...DEFAULT_DATA.settings, ...(this.state.settings || {}) };
           } catch (e) {
             this.state = JSON.parse(JSON.stringify(DEFAULT_DATA));
           }
@@ -564,129 +653,152 @@ CREATE POLICY "Allow public read/write agio_records"
         }
 
         this.applyBrandTheme();
-        this.updateSupabaseStatusBadge('connecting');
+        this.updateSheetsStatusBadge(this.state.settings.googleScriptUrl ? 'connecting' : 'unconfigured');
         this.render();
 
-        // Load latest records directly from Supabase (no custom backend server)
-        await this.pullFromSupabase(true);
+        if (this.state.settings.googleScriptUrl) {
+          await this.pullFromGoogleSheet(true);
+        }
       },
 
-      updateSupabaseStatusBadge(status = 'connected') {
-        const dot = document.getElementById('supabase-dot');
-        const label = document.getElementById('supabase-status-label');
+      updateSheetsStatusBadge(status = 'connected') {
+        const dot = document.getElementById('sheets-dot');
+        const label = document.getElementById('sheets-status-label');
         if (!dot || !label) return;
         if (status === 'connected') {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-          label.textContent = 'Supabase Cloud: Connected';
-        } else if (status === 'error') {
+          label.textContent = 'Google Sheets: Connected';
+        } else if (status === 'unconfigured') {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-          label.textContent = 'Supabase: Local Cache Mode (Check Table Setup)';
+          label.textContent = 'Google Sheets: Local Cache (Add Web App URL)';
+        } else if (status === 'error') {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+          label.textContent = 'Google Sheets: Sync Notice (Local Cache Active)';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
-          label.textContent = 'Supabase: Syncing...';
+          label.textContent = 'Google Sheets: Syncing...';
         }
       },
 
-      async upsertSupabaseRecords(collection, records) {
+      async upsertSheetRecords(collection, records) {
         if (!Array.isArray(records) || records.length === 0) return;
-        const rows = records.map((item) => {
+        if (!this.state.settings.googleScriptUrl) return;
+
+        const items = records.map((item) => {
           const id = String(item.id || `${collection.toLowerCase()}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
           item.id = id;
-          return {
-            id,
-            collection,
-            data: item,
-            updated_at: new Date().toISOString()
-          };
+          return { collection, data: item };
         });
 
-        await agioSupabaseRequest('agio_records?on_conflict=id', {
-          method: 'POST',
-          headers: {
-            Prefer: 'resolution=merge-duplicates,return=representation'
-          },
-          body: JSON.stringify(rows)
+        await agioSheetsRequest({
+          action: 'upsertMany',
+          items
         });
       },
 
-      async deleteSupabaseRecord(id) {
-        if (!id) return;
-        await agioSupabaseRequest(`agio_records?id=eq.${encodeURIComponent(id)}`, {
-          method: 'DELETE'
+      async deleteSheetRecord(id) {
+        if (!id || !this.state.settings.googleScriptUrl) return;
+        await agioSheetsRequest({
+          action: 'delete',
+          id
         });
       },
 
-      async pullFromSupabase(silent = false) {
-        try {
-          const rows = await agioSupabaseRequest('agio_records?select=id,collection,data');
-          if (Array.isArray(rows)) {
-            const byCol = (col) => rows.filter((r) => r.collection === col).map((r) => r.data);
-
-            const services = byCol('Services');
-            const photographers = byCol('Photographers');
-            const bookings = byCol('Bookings');
-            const customers = byCol('Customers');
-            const reviews = byCol('Reviews');
-            const blockedSlots = byCol('BlockedSlots');
-            const inquiries = byCol('Inquiries');
-            const settingsList = byCol('Settings');
-
-            if (services.length) this.state.services = services;
-            if (photographers.length) this.state.photographers = photographers;
-            if (bookings.length) this.state.appointments = bookings;
-            if (customers.length) this.state.customers = customers;
-            if (reviews.length) this.state.reviews = reviews;
-            if (blockedSlots.length) this.state.blockedSlots = blockedSlots;
-            if (inquiries.length) this.state.inquiries = inquiries;
-            if (settingsList.length) {
-              const cloudSettings = { ...settingsList[0] };
-              delete cloudSettings.id;
-              this.state.settings = { ...this.state.settings, ...cloudSettings };
-            }
-
-            // If Supabase table is empty on first run, seed default services & photographers
-            if (rows.length === 0) {
-              await this.pushAllToSupabase(true);
-            }
-
-            this.state.settings.lastSyncedAt = new Date().toISOString();
-            this.saveLocal(false);
-            this.applyBrandTheme();
-            this.updateSupabaseStatusBadge('connected');
-            this.render();
-            if (!silent) this.toast('Synced latest studio data from Supabase.');
-          }
-        } catch (err) {
-          console.warn('Supabase sync notice:', err.message);
-          this.updateSupabaseStatusBadge('error');
-          if (!silent) this.toast('Supabase sync notice: ' + err.message, 'error');
+      async pullFromGoogleSheet(silent = false) {
+        if (!this.state.settings.googleScriptUrl) {
+          this.updateSheetsStatusBadge('unconfigured');
+          if (!silent) this.openSheetsSetupModal();
+          return;
         }
-      },
-
-      async pushAllToSupabase(silent = false) {
         try {
-          await this.upsertSupabaseRecords('Services', this.state.services);
-          await this.upsertSupabaseRecords('Photographers', this.state.photographers);
-          await this.upsertSupabaseRecords('Bookings', this.state.appointments);
-          await this.upsertSupabaseRecords('Customers', this.state.customers);
-          await this.upsertSupabaseRecords('Reviews', this.state.reviews);
-          await this.upsertSupabaseRecords('BlockedSlots', this.state.blockedSlots);
-          await this.upsertSupabaseRecords('Inquiries', this.state.inquiries);
-          await this.upsertSupabaseRecords('Settings', [{ id: 'studio_settings', ...this.state.settings }]);
+          this.updateSheetsStatusBadge('syncing');
+          const res = await agioSheetsRequest(null);
+          const rows = Array.isArray(res?.records) ? res.records : [];
+
+          const byCol = (col) => rows.filter((r) => r.collection === col).map((r) => r.data);
+
+          const services = byCol('Services');
+          const photographers = byCol('Photographers');
+          const bookings = byCol('Bookings');
+          const customers = byCol('Customers');
+          const reviews = byCol('Reviews');
+          const blockedSlots = byCol('BlockedSlots');
+          const inquiries = byCol('Inquiries');
+          const staff = byCol('Staff');
+          const settingsList = byCol('Settings');
+
+          if (services.length) this.state.services = services;
+          if (photographers.length) this.state.photographers = photographers;
+          if (bookings.length) this.state.appointments = bookings;
+          if (customers.length) this.state.customers = customers;
+          if (reviews.length) this.state.reviews = reviews;
+          if (blockedSlots.length) this.state.blockedSlots = blockedSlots;
+          if (inquiries.length) this.state.inquiries = inquiries;
+          if (staff.length) this.staffAccounts = staff;
+          if (settingsList.length) {
+            const cloudSettings = { ...settingsList[0] };
+            delete cloudSettings.id;
+            const currentUrl = this.state.settings.googleScriptUrl;
+            const currentSheetId = this.state.settings.googleSheetId;
+            this.state.settings = {
+              ...this.state.settings,
+              ...cloudSettings,
+              googleScriptUrl: cloudSettings.googleScriptUrl || currentUrl,
+              googleSheetId: cloudSettings.googleSheetId || currentSheetId
+            };
+          }
+
+          if (rows.length === 0) {
+            await this.pushAllToGoogleSheet(true);
+          }
+
           this.state.settings.lastSyncedAt = new Date().toISOString();
           this.saveLocal(false);
-          this.updateSupabaseStatusBadge('connected');
-          if (!silent) this.toast('All studio collections pushed to Supabase!');
+          this.applyBrandTheme();
+          this.updateSheetsStatusBadge('connected');
+          this.render();
+          if (!silent) this.toast('Synced latest studio data from Google Sheets.');
         } catch (err) {
-          this.updateSupabaseStatusBadge('error');
-          if (!silent) this.toast('Could not push to Supabase: ' + err.message, 'error');
+          console.warn('Google Sheets sync notice:', err.message);
+          this.updateSheetsStatusBadge('error');
+          if (!silent) this.toast('Google Sheets sync notice: ' + err.message, 'error');
         }
       },
 
-      saveLocal(triggerCloudPush = true) {
+      async pushAllToGoogleSheet(silent = false) {
+        if (!this.state.settings.googleScriptUrl) {
+          this.updateSheetsStatusBadge('unconfigured');
+          if (!silent) this.openSheetsSetupModal();
+          return;
+        }
+        try {
+          this.updateSheetsStatusBadge('syncing');
+          const bundle = [
+            ...this.state.services.map((data) => ({ collection: 'Services', data })),
+            ...this.state.photographers.map((data) => ({ collection: 'Photographers', data })),
+            ...this.state.appointments.map((data) => ({ collection: 'Bookings', data })),
+            ...this.state.customers.map((data) => ({ collection: 'Customers', data })),
+            ...this.state.reviews.map((data) => ({ collection: 'Reviews', data })),
+            ...this.state.blockedSlots.map((data) => ({ collection: 'BlockedSlots', data })),
+            ...this.state.inquiries.map((data) => ({ collection: 'Inquiries', data })),
+            ...this.staffAccounts.map((data) => ({ collection: 'Staff', data })),
+            { collection: 'Settings', data: { id: 'studio_settings', ...this.state.settings } }
+          ];
+          await agioSheetsRequest({ action: 'upsertMany', items: bundle });
+          this.state.settings.lastSyncedAt = new Date().toISOString();
+          this.saveLocal(false);
+          this.updateSheetsStatusBadge('connected');
+          if (!silent) this.toast('All studio collections pushed to Google Sheets!');
+        } catch (err) {
+          this.updateSheetsStatusBadge('error');
+          if (!silent) this.toast('Could not push to Google Sheets: ' + err.message, 'error');
+        }
+      },
+
+      saveLocal(triggerCloudPush = false) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-        if (triggerCloudPush) {
-          this.pushAllToSupabase(true);
+        if (triggerCloudPush && this.state.settings.googleScriptUrl) {
+          this.pushAllToGoogleSheet(true);
         }
       },
 
@@ -700,27 +812,24 @@ CREATE POLICY "Allow public read/write agio_records"
         button.textContent = 'Signing in...';
 
         try {
-          // 1. Try Supabase Auth first
-          try {
-            const authRes = await agioSupabaseAuthLogin(email, password);
-            this.staffToken = authRes.access_token;
+          if (this.state.settings.googleScriptUrl) {
+            await this.pullFromGoogleSheet(true);
+          }
+
+          const matched = (this.staffAccounts || []).find(
+            (u) => String(u.email || '').toLowerCase() === email && u.password === password && u.active !== false
+          );
+
+          if (!matched && (!this.staffAccounts || this.staffAccounts.length === 0) && email === 'admin@agiophotography.com' && password === 'agio1234') {
+            this.staffToken = 'gs_bootstrap_' + Date.now();
             this.staffUser = {
-              id: authRes.user?.id || 'admin_auth',
-              name: authRes.user?.user_metadata?.name || email.split('@')[0],
-              email: authRes.user?.email || email,
+              id: 'staff_bootstrap_admin',
+              name: 'Studio Administrator',
+              email: 'admin@agiophotography.com',
               role: 'Super Administrator'
             };
-          } catch (authErr) {
-            // 2. Fallback to staff accounts stored in Supabase 'Staff' collection
-            const staffRows = await agioSupabaseRequest("agio_records?select=id,data&collection=eq.Staff");
-            const staffList = (staffRows || []).map((r) => r.data);
-            const matched = staffList.find(
-              (u) => String(u.email || '').toLowerCase() === email && u.password === password && u.active !== false
-            );
-            if (!matched) {
-              throw new Error(authErr.message || 'Invalid email or password.');
-            }
-            this.staffToken = 'sb_staff_' + Date.now();
+          } else if (matched) {
+            this.staffToken = 'gs_staff_' + Date.now();
             this.staffUser = {
               id: matched.id,
               name: matched.name,
@@ -728,15 +837,15 @@ CREATE POLICY "Allow public read/write agio_records"
               role: matched.role || 'Administrator',
               photographerId: matched.photographerId || ''
             };
+          } else {
+            throw new Error('Invalid email or password. (First-time setup default: admin@agiophotography.com / agio1234)');
           }
 
           this.role = this.staffUser.role;
-          await this.pullFromSupabase(true);
-          await this.loadStaffAccounts(true);
           this.view = 'admin';
           this.adminTab = 'overview';
           this.render();
-          this.toast('Welcome, ' + this.staffUser.name + '. Connected to Supabase.');
+          this.toast('Welcome, ' + this.staffUser.name + '. Connected to Google Sheets.');
         } catch (err) {
           this.toast(err.message || 'Unable to sign in.', 'error');
           button.disabled = false;
@@ -745,7 +854,7 @@ CREATE POLICY "Allow public read/write agio_records"
       },
 
       async refreshStaffBookings() {
-        await this.pullFromSupabase(false);
+        await this.pullFromGoogleSheet(false);
       },
 
       logoutStaff() {
@@ -762,16 +871,16 @@ CREATE POLICY "Allow public read/write agio_records"
         return `<section class="max-w-xl mx-auto my-12 sm:my-20 px-4 fade-in">
           <div class="bg-white border border-stone-200 rounded-3xl shadow-xl overflow-hidden">
             <div class="bg-[#141414] text-white p-8 sm:p-10">
-              <p class="text-[10px] uppercase tracking-[0.25em] gold-text font-bold mb-3">Agio Photography • Supabase Workspace</p>
+              <p class="text-[10px] uppercase tracking-[0.25em] gold-text font-bold mb-3">Agio Photography • Google Sheets Workspace</p>
               <h1 class="font-serif-editorial text-3xl font-semibold">Staff &amp; Admin Login</h1>
-              <p class="text-sm text-stone-300 mt-3 leading-6">Sign in with your Supabase Auth credentials or studio staff account to manage bookings, services, and schedules.</p>
+              <p class="text-sm text-stone-300 mt-3 leading-6">Sign in with your studio staff account stored in Google Sheets to manage bookings, services, and schedules.</p>
             </div>
             <form onsubmit="app.submitStaffLogin(event)" class="p-8 sm:p-10 space-y-5">
               <div><label class="block text-xs font-bold mb-2">Work Email</label><input name="email" type="email" autocomplete="username" required class="w-full px-4 py-3 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-400" placeholder="name@agiophotography.com" /></div>
               <div><label class="block text-xs font-bold mb-2">Password</label><input name="password" type="password" autocomplete="current-password" required class="w-full px-4 py-3 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-400" placeholder="Enter your password" /></div>
               <button type="submit" class="w-full py-3.5 rounded-xl bg-[#141414] text-white text-sm font-bold hover:bg-[#C5A059] transition">Sign In</button>
               <div class="flex items-center justify-between pt-2 text-xs text-stone-500">
-                <button type="button" onclick="app.openSupabaseSetupModal()" class="underline text-emerald-700 font-semibold">View Supabase SQL Setup</button>
+                <button type="button" onclick="app.openSheetsSetupModal()" class="underline text-emerald-700 font-semibold">View Google Sheets Setup</button>
                 <button type="button" onclick="app.setView('public','home')" class="underline">Return to website</button>
               </div>
             </form>
@@ -986,7 +1095,7 @@ CREATE POLICY "Allow public read/write agio_records"
                 <li><button onclick="app.startBooking()" class="hover:text-[#C5A059]">Book an Online Session</button></li>
                 <li><button onclick="app.setView('portal')" class="hover:text-[#C5A059]">Customer Booking Portal</button></li>
                 <li><a href="${this.esc(s.integrations.zoomMeetingLink)}" target="_blank" class="hover:text-[#C5A059]">Zoom Discovery Call</a></li>
-                <li><button onclick="app.openSupabaseSetupModal()" class="hover:text-[#C5A059]">Supabase Database Setup</button></li>
+                <li><button onclick="app.openSheetsSetupModal()" class="hover:text-[#C5A059]">Google Sheets Setup</button></li>
               </ul>
             </div>
             <div>
@@ -1000,7 +1109,7 @@ CREATE POLICY "Allow public read/write agio_records"
           </div>
           <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 pt-6 border-t border-stone-800 flex flex-col sm:flex-row justify-between text-xs text-stone-500 gap-2">
             <span>© ${new Date().getFullYear()} ${this.esc(s.studioName)}. All rights reserved.</span>
-            <span>Serverless HTML5 + Vanilla JS + Supabase Cloud Database</span>
+            <span>HTML5 + Vanilla JS + Google Sheets Database</span>
           </div>
         `;
       },
@@ -1442,9 +1551,9 @@ CREATE POLICY "Allow public read/write agio_records"
         this.state.reviews.unshift(review);
         this.saveLocal(false);
         try {
-          await this.upsertSupabaseRecords('Reviews', [review]);
+          await this.upsertSheetRecords('Reviews', [review]);
         } catch (err) {
-          console.warn('Supabase review insert:', err.message);
+          console.warn('Google Sheets review insert:', err.message);
         }
         e.target.reset();
         this.toast('Review submitted! It will appear once approved by an administrator.');
@@ -1465,9 +1574,9 @@ CREATE POLICY "Allow public read/write agio_records"
         this.state.inquiries.unshift(inquiry);
         this.saveLocal(false);
         try {
-          await this.upsertSupabaseRecords('Inquiries', [inquiry]);
+          await this.upsertSheetRecords('Inquiries', [inquiry]);
         } catch (err) {
-          console.warn('Supabase inquiry insert:', err.message);
+          console.warn('Google Sheets inquiry insert:', err.message);
         }
         e.target.reset();
         this.toast('Inquiry sent! Our studio concierge will respond shortly.');
@@ -1514,7 +1623,7 @@ CREATE POLICY "Allow public read/write agio_records"
                 <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 text-2xl font-bold">✓</div>
                 <span class="text-xs font-bold uppercase tracking-widest gold-text">Booking Reference: ${this.esc(cb.bookingRef)}</span>
                 <h2 class="font-serif-editorial text-3xl font-semibold mt-2">Your Photoshoot Request is Registered</h2>
-                <p class="text-sm text-stone-600 mt-2">Confirmation registered for <strong>${this.esc(cb.clientEmail)}</strong> and stored in Supabase.</p>
+                <p class="text-sm text-stone-600 mt-2">Confirmation registered for <strong>${this.esc(cb.clientEmail)}</strong> and stored in Google Sheets.</p>
                 <div class="mt-8 bg-stone-50 rounded-2xl p-6 text-left border border-stone-200 space-y-2.5 text-xs">
                   <div class="flex justify-between"><span class="text-stone-500">Package:</span><strong>${this.esc(cb.serviceName)}</strong></div>
                   <div class="flex justify-between"><span class="text-stone-500">Photographer:</span><strong>${this.esc(cb.photographerName)}</strong></div>
@@ -1567,7 +1676,7 @@ CREATE POLICY "Allow public read/write agio_records"
             <div class="flex justify-between items-center mb-6">
               <div>
                 <h1 class="font-serif-editorial text-3xl font-semibold">Online Session Booking</h1>
-                <p class="text-xs text-stone-500">Live availability • Double-booking protection • Supabase synced</p>
+                <p class="text-xs text-stone-500">Live availability • Double-booking protection • Google Sheets synced</p>
               </div>
               <button onclick="app.setView('public','home')" class="text-xs font-semibold text-stone-500 hover:text-[#141414]">← Cancel</button>
             </div>
@@ -1785,7 +1894,7 @@ CREATE POLICY "Allow public read/write agio_records"
         const btn = document.getElementById('complete-booking-btn');
         if (btn) {
           btn.disabled = true;
-          btn.textContent = 'Saving to Supabase...';
+          btn.textContent = 'Saving to Google Sheets...';
         }
 
         const d = this.bookingDraft;
@@ -1829,24 +1938,26 @@ CREATE POLICY "Allow public read/write agio_records"
         };
 
         try {
-          // Check live Supabase bookings first to prevent double booking
-          const existingRows = await agioSupabaseRequest("agio_records?select=data&collection=eq.Bookings");
-          const existingBookings = (existingRows || []).map((r) => r.data);
-          const conflict = existingBookings.some(
-            (a) =>
-              a.date === record.date &&
-              a.photographerId === record.photographerId &&
-              a.status !== 'Cancelled' &&
-              a.startTime < record.endTime &&
-              record.startTime < a.endTime
-          );
-          if (conflict) {
-            throw new Error('That appointment slot was just booked. Please pick another time.');
+          if (this.state.settings.googleScriptUrl) {
+            const latestRes = await agioSheetsRequest(null);
+            const existingBookings = (latestRes?.records || [])
+              .filter((r) => r.collection === 'Bookings')
+              .map((r) => r.data);
+            const conflict = existingBookings.some(
+              (a) =>
+                a.date === record.date &&
+                a.photographerId === record.photographerId &&
+                a.status !== 'Cancelled' &&
+                a.startTime < record.endTime &&
+                record.startTime < a.endTime
+            );
+            if (conflict) {
+              throw new Error('That appointment slot was just booked. Please pick another time.');
+            }
+            await this.upsertSheetRecords('Bookings', [record]);
           }
-
-          await this.upsertSupabaseRecords('Bookings', [record]);
         } catch (err) {
-          this.toast(err.message || 'Could not save booking to Supabase.', 'error');
+          this.toast(err.message || 'Could not save booking to Google Sheets.', 'error');
           if (btn) {
             btn.disabled = false;
             btn.textContent = 'Complete Booking';
@@ -1856,7 +1967,6 @@ CREATE POLICY "Allow public read/write agio_records"
 
         this.state.appointments.unshift(record);
 
-        // Upsert Customer CRM in Supabase
         let customerObj = this.state.customers.find((c) => c.email.toLowerCase() === record.clientEmail.toLowerCase());
         if (customerObj) {
           customerObj.totalBookings = (customerObj.totalBookings || 1) + 1;
@@ -1876,14 +1986,18 @@ CREATE POLICY "Allow public read/write agio_records"
         }
 
         try {
-          await this.upsertSupabaseRecords('Customers', [customerObj]);
+          await this.upsertSheetRecords('Customers', [customerObj]);
         } catch (e) {
           console.warn('Customer CRM sync notice:', e.message);
         }
 
         this.saveLocal(false);
         d.confirmedBooking = record;
-        this.toast(`Booking ${bookingRef} saved directly to Supabase!`);
+        this.toast(
+          this.state.settings.googleScriptUrl
+            ? `Booking ${bookingRef} saved to Google Sheets!`
+            : `Booking ${bookingRef} saved locally (connect Google Sheets URL in setup).`
+        );
         this.render();
       },
 
@@ -1909,7 +2023,7 @@ CREATE POLICY "Allow public read/write agio_records"
                 <h1 class="font-serif-editorial text-3xl font-semibold">Customer Booking Portal</h1>
               </div>
               <div class="flex gap-2">
-                <button onclick="app.pullFromSupabase()" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs font-semibold hover:bg-stone-50">Refresh Status</button>
+                <button onclick="app.pullFromGoogleSheet()" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs font-semibold hover:bg-stone-50">Refresh Status</button>
                 <button onclick="app.startBooking()" class="px-5 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#C5A059]">+ New Session</button>
               </div>
             </div>
@@ -1966,7 +2080,7 @@ CREATE POLICY "Allow public read/write agio_records"
         if (!a) return;
         a.status = 'Cancelled';
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Bookings', [a]);
+        await this.upsertSheetRecords('Bookings', [a]);
         this.toast(`Booking ${a.bookingRef} cancelled.`);
         this.render();
       },
@@ -2002,9 +2116,9 @@ CREATE POLICY "Allow public read/write agio_records"
         a.endTime = endTime;
         a.status = 'Confirmed';
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Bookings', [a]);
+        await this.upsertSheetRecords('Bookings', [a]);
         this.closeModal();
-        this.toast('Appointment rescheduled in Supabase!');
+        this.toast('Appointment rescheduled in Google Sheets!');
         this.render();
       },
 
@@ -2042,59 +2156,60 @@ CREATE POLICY "Allow public read/write agio_records"
       },
 
       // =======================================================================
-      // 9. SUPABASE SETUP MODAL (SQL TABLE SCHEMA + DIRECT CONNECTION CONFIG)
+      // 9. GOOGLE SHEETS SETUP MODAL (APPS SCRIPT + WEB APP URL CONFIG)
       // =======================================================================
-      openSupabaseSetupModal() {
+      openSheetsSetupModal() {
         const s = this.state.settings;
         document.getElementById('modal-root').innerHTML = `
           <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
             <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl border border-stone-200 my-8">
               <div class="flex justify-between items-start mb-4">
                 <div>
-                  <span class="text-xs font-bold uppercase tracking-widest text-emerald-700">Serverless Cloud Database</span>
-                  <h2 class="font-serif-editorial text-2xl font-semibold">Supabase Database Setup</h2>
+                  <span class="text-xs font-bold uppercase tracking-widest text-emerald-700">Spreadsheet Database</span>
+                  <h2 class="font-serif-editorial text-2xl font-semibold">Google Sheets Setup</h2>
                 </div>
                 <button onclick="app.closeModal()" class="text-stone-400 hover:text-stone-800 text-lg font-bold">✕</button>
               </div>
 
               <p class="text-xs text-stone-600 leading-relaxed mb-4">
-                All Google Apps Script backend code has been removed. Your frontend now communicates directly with Supabase via REST API. Run the SQL snippet below once in your <strong>Supabase SQL Editor</strong> to create the <code>agio_records</code> table.
+                1. Create a Google Sheet, click <strong>Extensions &rarr; Apps Script</strong>, paste the script below, and deploy as a <strong>Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).<br/>
+                2. Paste your Web App URL below and click <strong>Save &amp; Sync Now</strong>.
               </p>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 text-xs">
                 <div>
-                  <label class="block font-bold mb-1">Supabase Project URL</label>
-                  <input id="sb-url-input" value="${this.esc(s.supabaseUrl || '')}" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />
+                  <label class="block font-bold mb-1">Google Apps Script Web App URL</label>
+                  <input id="gs-url-input" value="${this.esc(s.googleScriptUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />
                 </div>
                 <div>
-                  <label class="block font-bold mb-1">Supabase Publishable / Anon Key</label>
-                  <input id="sb-key-input" value="${this.esc(s.supabaseAnonKey || '')}" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />
+                  <label class="block font-bold mb-1">Google Sheet ID (Optional Reference)</label>
+                  <input id="gs-sheet-id-input" value="${this.esc(s.googleSheetId || '')}" placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />
                 </div>
               </div>
 
               <div class="flex flex-wrap gap-2 mb-5">
-                <button onclick="app.saveSupabaseConfigModal()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold hover:bg-[#C5A059]">Save &amp; Sync Now</button>
-                <button onclick="app.copySupabaseSql()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">Copy SQL Table Setup</button>
+                <button onclick="app.saveSheetsConfigModal()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold hover:bg-[#C5A059]">Save &amp; Sync Now</button>
+                <button onclick="app.copyGoogleAppsScript()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">Copy Apps Script Code</button>
               </div>
 
               <div class="bg-stone-900 text-stone-200 p-4 rounded-2xl text-[11px] font-mono overflow-x-auto max-h-60">
-                <pre>${this.esc(SUPABASE_SQL_SCHEMA)}</pre>
+                <pre>${this.esc(GOOGLE_APPS_SCRIPT_CODE)}</pre>
               </div>
             </div>
           </div>
         `;
       },
 
-      async saveSupabaseConfigModal() {
-        this.state.settings.supabaseUrl = document.getElementById('sb-url-input').value.trim();
-        this.state.settings.supabaseAnonKey = document.getElementById('sb-key-input').value.trim();
+      async saveSheetsConfigModal() {
+        this.state.settings.googleScriptUrl = document.getElementById('gs-url-input').value.trim();
+        this.state.settings.googleSheetId = document.getElementById('gs-sheet-id-input').value.trim();
         this.saveLocal(false);
-        await this.pullFromSupabase(false);
+        await this.pullFromGoogleSheet(false);
       },
 
-      copySupabaseSql() {
-        navigator.clipboard?.writeText(SUPABASE_SQL_SCHEMA);
-        this.toast('Supabase SQL setup script copied to clipboard!');
+      copyGoogleAppsScript() {
+        navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_CODE);
+        this.toast('Google Apps Script code copied to clipboard!');
       },
 
       // =======================================================================
@@ -2115,7 +2230,7 @@ CREATE POLICY "Allow public read/write agio_records"
           { id: 'customers', label: 'Customer CRM' },
           { id: 'reviews', label: 'Reviews Moderation' },
           { id: 'reports', label: 'Reports & CSV' },
-          { id: 'settings', label: 'Settings & Supabase' }
+          { id: 'settings', label: 'Settings & Sheets' }
         ];
         if (this.staffUser.role === 'Photographer' || this.staffUser.role === 'Staff') {
           tabs = tabs.filter((t) => ['overview', 'bookings', 'calendar'].includes(t.id));
@@ -2174,8 +2289,8 @@ CREATE POLICY "Allow public read/write agio_records"
             <div class="flex flex-wrap justify-between items-center gap-4">
               <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold">Executive Overview</h1>
               <div class="flex gap-2">
-                <button onclick="app.pullFromSupabase()" class="px-4 py-2 rounded-xl border border-stone-300 bg-white text-xs font-semibold">Sync from Supabase</button>
-                <button onclick="app.openSupabaseSetupModal()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">Supabase SQL Setup</button>
+                <button onclick="app.pullFromGoogleSheet()" class="px-4 py-2 rounded-xl border border-stone-300 bg-white text-xs font-semibold">Sync from Google Sheets</button>
+                <button onclick="app.openSheetsSetupModal()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">Google Sheets Setup</button>
               </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -2241,7 +2356,7 @@ CREATE POLICY "Allow public read/write agio_records"
         a.updatedAt = new Date().toISOString();
         this.saveLocal(false);
         try {
-          await this.upsertSupabaseRecords('Bookings', [a]);
+          await this.upsertSheetRecords('Bookings', [a]);
           this.toast(`Booking ${a.bookingRef} marked ${status}`);
           this.render();
         } catch (err) {
@@ -2302,9 +2417,9 @@ CREATE POLICY "Allow public read/write agio_records"
         a.updatedAt = new Date().toISOString();
 
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Bookings', [a]);
+        await this.upsertSheetRecords('Bookings', [a]);
         this.closeModal();
-        this.toast('Verified payment recorded in Supabase.');
+        this.toast('Verified payment recorded in Google Sheets.');
         this.render();
       },
 
@@ -2383,15 +2498,15 @@ CREATE POLICY "Allow public read/write agio_records"
         };
         this.state.blockedSlots.push(block);
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('BlockedSlots', [block]);
-        this.toast('Date blocked in Supabase!');
+        await this.upsertSheetRecords('BlockedSlots', [block]);
+        this.toast('Date blocked in Google Sheets!');
         this.render();
       },
 
       async removeBlockedDate(idx) {
         const removed = this.state.blockedSlots.splice(idx, 1)[0];
         this.saveLocal(false);
-        if (removed?.id) await this.deleteSupabaseRecord(removed.id);
+        if (removed?.id) await this.deleteSheetRecord(removed.id);
         this.render();
       },
 
@@ -2430,7 +2545,7 @@ CREATE POLICY "Allow public read/write agio_records"
       async deleteService(idx) {
         const removed = this.state.services.splice(idx, 1)[0];
         this.saveLocal(false);
-        if (removed?.id) await this.deleteSupabaseRecord(removed.id);
+        if (removed?.id) await this.deleteSheetRecord(removed.id);
         this.render();
       },
 
@@ -2488,9 +2603,9 @@ CREATE POLICY "Allow public read/write agio_records"
           this.state.services.unshift(payload);
         }
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Services', [savedObj]);
+        await this.upsertSheetRecords('Services', [savedObj]);
         this.closeModal();
-        this.toast('Service saved to Supabase!');
+        this.toast('Service saved to Google Sheets!');
         this.render();
       },
 
@@ -2504,7 +2619,7 @@ CREATE POLICY "Allow public read/write agio_records"
             </div>
             ${canManageAccounts ? `
               <div class="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
-                <div class="flex items-center justify-between"><h2 class="font-semibold">Staff Login Accounts (Supabase)</h2><button onclick="app.loadStaffAccounts()" class="text-xs underline">Refresh accounts</button></div>
+                <div class="flex items-center justify-between"><h2 class="font-semibold">Staff Login Accounts (Google Sheets)</h2><button onclick="app.loadStaffAccounts()" class="text-xs underline">Refresh accounts</button></div>
                 <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-stone-500 border-b"><tr><th class="py-2 pr-3">Name</th><th class="py-2 pr-3">Email</th><th class="py-2 pr-3">Role</th><th class="py-2 pr-3">Status</th><th class="py-2">Action</th></tr></thead><tbody class="divide-y">${this.staffAccounts.map((u) => `<tr><td class="py-3 pr-3 font-semibold">${this.esc(u.name)}</td><td class="py-3 pr-3">${this.esc(u.email)}</td><td class="py-3 pr-3">${this.esc(u.role)}</td><td class="py-3 pr-3">${u.active !== false ? 'Active' : 'Disabled'}</td><td class="py-3"><button onclick="app.toggleStaffAccount('${u.id}', ${u.active === false})" class="underline ${u.active !== false ? 'text-rose-600' : 'text-emerald-700'}">${u.active !== false ? 'Disable' : 'Enable'}</button></td></tr>`).join('')}</tbody></table></div>
               </div>` : ''}
             <div class="flex justify-between items-center"><h2 class="font-serif-editorial text-xl font-semibold">Photographer Profiles</h2>${canManageAccounts ? '<button onclick="app.openStaffModal()" class="px-4 py-2 rounded-xl border border-stone-300 text-xs font-semibold">+ Add Photographer Profile</button>' : ''}</div>
@@ -2531,14 +2646,14 @@ CREATE POLICY "Allow public read/write agio_records"
       async deletePhotographer(idx) {
         const removed = this.state.photographers.splice(idx, 1)[0];
         this.saveLocal(false);
-        if (removed?.id) await this.deleteSupabaseRecord(removed.id);
+        if (removed?.id) await this.deleteSheetRecord(removed.id);
         this.render();
       },
 
       async loadStaffAccounts(silent = false) {
         try {
-          const rows = await agioSupabaseRequest("agio_records?select=id,data&collection=eq.Staff");
-          this.staffAccounts = (rows || []).map((r) => r.data);
+          const res = await agioSheetsRequest(null);
+          this.staffAccounts = (res?.records || []).filter((r) => r.collection === 'Staff').map((r) => r.data);
           if (!silent) this.render();
         } catch (err) {
           if (!silent) this.toast(err.message, 'error');
@@ -2550,7 +2665,7 @@ CREATE POLICY "Allow public read/write agio_records"
           <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
             <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl my-8">
               <h3 class="font-serif-editorial text-xl font-semibold mb-2">Create Staff Login</h3>
-              <p class="text-xs text-stone-500 mb-4">Stored in Supabase for staff dashboard access.</p>
+              <p class="text-xs text-stone-500 mb-4">Stored in Google Sheets for staff dashboard access.</p>
               <form onsubmit="app.createStaffAccount(event)" class="space-y-3 text-xs">
                 <input name="name" required maxlength="100" placeholder="Full name" class="w-full px-3 py-2.5 rounded-xl border" />
                 <input name="email" type="email" required placeholder="Work email" class="w-full px-3 py-2.5 rounded-xl border" />
@@ -2577,11 +2692,11 @@ CREATE POLICY "Allow public read/write agio_records"
           createdAt: new Date().toISOString()
         };
         try {
-          await this.upsertSupabaseRecords('Staff', [staff]);
+          await this.upsertSheetRecords('Staff', [staff]);
           this.staffAccounts.push(staff);
           this.closeModal();
           this.render();
-          this.toast('Staff account created in Supabase.');
+          this.toast('Staff account created in Google Sheets.');
         } catch (err) {
           this.toast(err.message, 'error');
         }
@@ -2591,7 +2706,7 @@ CREATE POLICY "Allow public read/write agio_records"
         const account = this.staffAccounts.find((u) => u.id === id);
         if (!account) return;
         account.active = active;
-        await this.upsertSupabaseRecords('Staff', [account]);
+        await this.upsertSheetRecords('Staff', [account]);
         this.render();
         this.toast(active ? 'Staff account enabled.' : 'Staff account disabled.');
       },
@@ -2635,9 +2750,9 @@ CREATE POLICY "Allow public read/write agio_records"
         };
         this.state.photographers.push(newPhotog);
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Photographers', [newPhotog]);
+        await this.upsertSheetRecords('Photographers', [newPhotog]);
         this.closeModal();
-        this.toast('Photographer added to Supabase!');
+        this.toast('Photographer added to Google Sheets!');
         this.render();
       },
 
@@ -2692,14 +2807,14 @@ CREATE POLICY "Allow public read/write agio_records"
         if (!rev) return;
         rev.status = 'approved';
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Reviews', [rev]);
+        await this.upsertSheetRecords('Reviews', [rev]);
         this.render();
       },
 
       async deleteReview(idx) {
         const removed = this.state.reviews.splice(idx, 1)[0];
         this.saveLocal(false);
-        if (removed?.id) await this.deleteSupabaseRecord(removed.id);
+        if (removed?.id) await this.deleteSheetRecord(removed.id);
         this.render();
       },
 
@@ -2737,29 +2852,29 @@ CREATE POLICY "Allow public read/write agio_records"
         return `
           <form onsubmit="app.saveSettingsForm(event)" class="space-y-6 max-w-4xl">
             <div class="flex justify-between items-center">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Branding, Gateways &amp; Supabase</h1>
+              <h1 class="font-serif-editorial text-2xl font-semibold">Branding, Gateways &amp; Google Sheets</h1>
               <button type="submit" class="px-6 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase">Save Settings</button>
             </div>
 
             <div class="bg-emerald-950 text-white p-6 rounded-2xl space-y-3 text-xs">
               <div class="flex justify-between items-center">
-                <span class="font-bold uppercase tracking-wider text-emerald-300">Supabase Serverless Database Connection</span>
-                <button type="button" onclick="app.openSupabaseSetupModal()" class="underline text-emerald-200">View SQL Table Setup</button>
+                <span class="font-bold uppercase tracking-wider text-emerald-300">Google Sheets Database Connection</span>
+                <button type="button" onclick="app.openSheetsSetupModal()" class="underline text-emerald-200">View Apps Script &amp; Setup</button>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-emerald-200 mb-1">Supabase URL</label>
-                  <input name="supabaseUrl" value="${this.esc(s.supabaseUrl || '')}" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-emerald-700 text-white font-mono" />
+                  <label class="block text-emerald-200 mb-1">Google Apps Script Web App URL</label>
+                  <input name="googleScriptUrl" value="${this.esc(s.googleScriptUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-emerald-700 text-white font-mono" />
                 </div>
                 <div>
-                  <label class="block text-emerald-200 mb-1">Supabase Anon Key</label>
-                  <input name="supabaseAnonKey" value="${this.esc(s.supabaseAnonKey || '')}" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-emerald-700 text-white font-mono" />
+                  <label class="block text-emerald-200 mb-1">Google Sheet ID (Optional)</label>
+                  <input name="googleSheetId" value="${this.esc(s.googleSheetId || '')}" placeholder="Spreadsheet ID" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-emerald-700 text-white font-mono" />
                 </div>
               </div>
               <div class="flex flex-wrap gap-2 pt-1">
-                <button type="button" onclick="app.pullFromSupabase()" class="px-4 py-2 rounded-xl bg-emerald-600 font-semibold">↓ Pull from Supabase</button>
-                <button type="button" onclick="app.pushAllToSupabase()" class="px-4 py-2 rounded-xl bg-white/15 font-semibold">↑ Push Local Data to Supabase</button>
-                <button type="button" onclick="app.copySupabaseSql()" class="px-4 py-2 rounded-xl bg-white/10 font-semibold">Copy SQL Schema</button>
+                <button type="button" onclick="app.pullFromGoogleSheet()" class="px-4 py-2 rounded-xl bg-emerald-600 font-semibold">↓ Pull from Google Sheets</button>
+                <button type="button" onclick="app.pushAllToGoogleSheet()" class="px-4 py-2 rounded-xl bg-white/15 font-semibold">↑ Push Local Data to Google Sheets</button>
+                <button type="button" onclick="app.copyGoogleAppsScript()" class="px-4 py-2 rounded-xl bg-white/10 font-semibold">Copy Apps Script</button>
               </div>
             </div>
 
@@ -2796,16 +2911,18 @@ CREATE POLICY "Allow public read/write agio_records"
         s.phone = fd.get('phone');
         s.bookingPolicy = fd.get('bookingPolicy');
         s.cancellationPolicy = fd.get('cancellationPolicy');
-        s.supabaseUrl = fd.get('supabaseUrl').trim();
-        s.supabaseAnonKey = fd.get('supabaseAnonKey').trim();
+        s.googleScriptUrl = fd.get('googleScriptUrl').trim();
+        s.googleSheetId = fd.get('googleSheetId').trim();
         s.gateways.paystackPublicKey = fd.get('paystackPublicKey').trim();
         s.gateways.flutterwavePublicKey = fd.get('flutterwavePublicKey').trim();
         s.gateways.stripePublishableKey = fd.get('stripePublishableKey').trim();
         s.gateways.paypalClientId = fd.get('paypalClientId').trim();
         this.saveLocal(false);
-        await this.upsertSupabaseRecords('Settings', [{ id: 'studio_settings', ...s }]);
+        if (s.googleScriptUrl) {
+          await this.upsertSheetRecords('Settings', [{ id: 'studio_settings', ...s }]);
+        }
         this.applyBrandTheme();
-        this.toast('All settings saved to Supabase!');
+        this.toast('All settings saved!');
         this.render();
       }
     };
