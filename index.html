@@ -46,11 +46,7 @@
         <span id="sheets-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
         <span id="sheets-status-label" class="text-[11px] text-stone-400">Google Sheets: Connecting...</span>
       </div>
-      <div class="flex items-center gap-3">
-        <span class="hidden sm:inline text-stone-400">Agio Photography</span>
-        <span class="hidden sm:inline text-stone-700">|</span>
-        <button onclick="app.setView('admin')" class="text-emerald-300 hover:text-white font-semibold transition" id="nav-util-admin">Admin / Staff Login</button>
-      </div>
+      <div class="flex items-center gap-3" id="utility-right-controls"></div>
     </div>
   </div>
 
@@ -78,10 +74,7 @@
         <button onclick="app.setView('public','faqs')" data-page="faqs" class="nav-link py-1 border-b-2 border-transparent hover:text-[#141414]">FAQs</button>
       </nav>
 
-      <div class="hidden sm:flex items-center gap-3">
-        <button onclick="app.setView('portal')" class="px-3.5 py-2 text-xs font-semibold text-stone-700 hover:text-[#141414] border border-stone-300 rounded-lg transition">My Bookings</button>
-        <button onclick="app.startBooking()" class="px-5 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-white gold-bg shadow-md hover:opacity-95 transition">Book Now</button>
-      </div>
+      <div class="hidden sm:flex items-center gap-3" id="header-right-actions"></div>
 
       <button onclick="app.toggleMobileMenu()" class="lg:hidden p-2 rounded-lg text-stone-800 hover:bg-stone-200/60">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -99,7 +92,7 @@
       <button onclick="app.setView('public','faqs')" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-stone-200/50">FAQs</button>
       <div class="pt-3 border-t border-stone-200 flex flex-col gap-2">
         <button onclick="app.startBooking()" class="w-full py-3 rounded-xl text-white gold-bg text-xs font-semibold uppercase tracking-wider">Book an Appointment</button>
-        <button onclick="app.setView('portal')" class="w-full py-2.5 rounded-xl border border-stone-300 text-xs font-semibold">Customer Booking Portal</button>
+        <button onclick="app.setView('portal')" class="w-full py-2.5 rounded-xl border border-stone-300 text-xs font-semibold">My Bookings</button>
       </div>
     </div>
   </header>
@@ -360,11 +353,12 @@
       ],
       reviews: [],
       appointments: [],
+      customers: [],
       blockedSlots: [],
       inquiries: []
     };
 
-    const STORAGE_KEY = 'agio_photography_gsheet_v2';
+    const STORAGE_KEY = 'agio_photography_gsheet_v3';
 
     const app = {
       state: null,
@@ -373,6 +367,9 @@
       adminTab: 'bookings',
       staffUser: null,
       staffToken: null,
+      customerUser: null,
+      authMode: 'signup',
+      pendingAfterAuth: null,
       portfolioFilter: 'All',
       serviceFilter: 'All',
       bookingDraft: {
@@ -388,10 +385,7 @@
         clientEmail: '',
         clientPhone: '',
         specialRequirements: '',
-        referenceImageUrls: '',
         paymentOption: 'deposit',
-        gateway: 'Paystack',
-        gatewayRef: '',
         confirmedBooking: null
       },
 
@@ -401,6 +395,7 @@
           try {
             this.state = JSON.parse(saved);
             this.state.settings = { ...DEFAULT_DATA.settings, ...(this.state.settings || {}), googleScriptUrl: GOOGLE_SHEET_URL };
+            this.state.customers = this.state.customers || [];
           } catch (e) {
             this.state = JSON.parse(JSON.stringify(DEFAULT_DATA));
           }
@@ -409,10 +404,25 @@
           this.saveLocal();
         }
 
+        const savedCust = sessionStorage.getItem('agio_customer_session');
+        if (savedCust) {
+          try {
+            this.customerUser = JSON.parse(savedCust);
+            this.applyCustomerToDraft();
+          } catch (e) {}
+        }
+
         this.applyBrandTheme();
         this.updateSheetsStatus('connecting');
         this.render();
         await this.pullFromGoogleSheet(true);
+      },
+
+      applyCustomerToDraft() {
+        if (!this.customerUser) return;
+        this.bookingDraft.clientName = this.customerUser.name || '';
+        this.bookingDraft.clientEmail = this.customerUser.email || '';
+        this.bookingDraft.clientPhone = this.customerUser.phone || '';
       },
 
       updateSheetsStatus(status) {
@@ -480,6 +490,13 @@
               data.staff.forEach((st) => map.set(st.id, st));
               this.state.photographers = Array.from(map.values());
             }
+            if (Array.isArray(data.customers)) {
+              const cmap = new Map((this.state.customers || []).map((c) => [c.email.toLowerCase(), c]));
+              data.customers.forEach((c) => {
+                if (c.email) cmap.set(c.email.toLowerCase(), c);
+              });
+              this.state.customers = Array.from(cmap.values());
+            }
             this.saveLocal();
           }
           this.updateSheetsStatus('connected');
@@ -520,10 +537,22 @@
       },
 
       setView(view, subPage = null) {
-        if (view === 'admin' && (!this.staffUser || !this.staffToken)) {
-          this.view = 'admin';
+        if (view === 'booking' && !this.customerUser) {
+          this.pendingAfterAuth = { view: 'booking' };
+          this.view = 'customer_auth';
+          this.authMode = 'signup';
           document.getElementById('mobile-drawer').classList.add('hidden');
           this.render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (view === 'portal' && !this.customerUser) {
+          this.pendingAfterAuth = { view: 'portal' };
+          this.view = 'customer_auth';
+          this.authMode = 'login';
+          document.getElementById('mobile-drawer').classList.add('hidden');
+          this.render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
         this.view = view;
@@ -548,7 +577,72 @@
         if (photographerId) {
           this.bookingDraft.photographerId = photographerId;
         }
+        this.applyCustomerToDraft();
         this.setView('booking');
+      },
+
+      logoutCustomer() {
+        this.customerUser = null;
+        sessionStorage.removeItem('agio_customer_session');
+        this.bookingDraft.clientName = '';
+        this.bookingDraft.clientEmail = '';
+        this.bookingDraft.clientPhone = '';
+        this.view = 'public';
+        this.publicPage = 'home';
+        this.toast('Signed out of customer account');
+        this.render();
+      },
+
+      async handleCustomerAuth(e) {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const email = String(fd.get('email') || '').trim().toLowerCase();
+        const password = String(fd.get('password') || '');
+
+        if (this.authMode === 'signup') {
+          const name = String(fd.get('name') || '').trim();
+          const phone = String(fd.get('phone') || '').trim();
+          const customerRecord = {
+            email,
+            name,
+            phone,
+            passwordHash: btoa(unescape(encodeURIComponent(password))),
+            createdAt: new Date().toISOString()
+          };
+          const idx = this.state.customers.findIndex((c) => c.email.toLowerCase() === email);
+          if (idx !== -1) this.state.customers[idx] = customerRecord;
+          else this.state.customers.push(customerRecord);
+          this.saveLocal();
+
+          try {
+            await postToGoogleSheet({ action: 'registerCustomer', ...customerRecord });
+          } catch (err) {}
+
+          this.customerUser = { email, name, phone };
+          sessionStorage.setItem('agio_customer_session', JSON.stringify(this.customerUser));
+          this.applyCustomerToDraft();
+          this.toast(`Welcome, ${name}! Account created.`);
+        } else {
+          const found = this.state.customers.find((c) => c.email.toLowerCase() === email);
+          if (!found) {
+            this.toast('No account found with that email. Please Sign Up first.', 'error');
+            return;
+          }
+          const expectedHash = btoa(unescape(encodeURIComponent(password)));
+          if (found.passwordHash && found.passwordHash !== expectedHash) {
+            this.toast('Incorrect password. Please try again.', 'error');
+            return;
+          }
+          this.customerUser = { email: found.email, name: found.name, phone: found.phone };
+          sessionStorage.setItem('agio_customer_session', JSON.stringify(this.customerUser));
+          this.applyCustomerToDraft();
+          this.toast(`Signed in as ${found.name}`);
+        }
+
+        const nextView = this.pendingAfterAuth?.view || 'booking';
+        this.pendingAfterAuth = null;
+        this.view = nextView;
+        this.render();
       },
 
       timeToMins(t) {
@@ -627,7 +721,36 @@
         return slots;
       },
 
+      renderNavControls() {
+        const utilRight = document.getElementById('utility-right-controls');
+        const headerRight = document.getElementById('header-right-actions');
+
+        if (utilRight) {
+          utilRight.innerHTML = this.customerUser
+            ? `
+              <span class="hidden sm:inline text-emerald-300 font-medium">${this.esc(this.customerUser.email)}</span>
+              <span class="hidden sm:inline text-stone-700">|</span>
+              <button onclick="app.logoutCustomer()" class="text-stone-300 hover:text-white font-semibold transition">Sign Out</button>
+              <span class="text-stone-700">|</span>
+              <button onclick="app.setView('admin')" class="text-amber-300 hover:text-white font-semibold transition">Admin Login</button>
+            `
+            : `
+              <button onclick="app.pendingAfterAuth={view:'booking'}; app.authMode='signup'; app.view='customer_auth'; app.render()" class="text-emerald-300 hover:text-white font-semibold transition">Customer Sign Up</button>
+              <span class="text-stone-700">|</span>
+              <button onclick="app.setView('admin')" class="text-stone-300 hover:text-white font-semibold transition">Admin / Staff Login</button>
+            `;
+        }
+
+        if (headerRight) {
+          headerRight.innerHTML = `
+            <button onclick="app.setView('portal')" class="px-3.5 py-2 text-xs font-semibold text-stone-700 hover:text-[#141414] border border-stone-300 rounded-lg transition">My Bookings</button>
+            <button onclick="app.startBooking()" class="px-5 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-white gold-bg shadow-md hover:opacity-95 transition">Book Now</button>
+          `;
+        }
+      },
+
       render() {
+        this.renderNavControls();
         document.querySelectorAll('.nav-link').forEach((btn) => {
           if (this.view === 'public' && btn.dataset.page === this.publicPage) {
             btn.classList.add('border-[#C5A059]', 'text-[#141414]', 'font-semibold');
@@ -645,6 +768,10 @@
           footer.classList.remove('hidden');
           main.innerHTML = this.renderPublicView();
           footer.innerHTML = this.renderFooter();
+        } else if (this.view === 'customer_auth') {
+          footer.classList.remove('hidden');
+          main.innerHTML = this.renderCustomerAuth();
+          footer.innerHTML = this.renderFooter();
         } else if (this.view === 'booking') {
           footer.classList.remove('hidden');
           main.innerHTML = this.renderBookingWizard();
@@ -656,6 +783,57 @@
           footer.classList.add('hidden');
           main.innerHTML = this.renderAdminDashboard();
         }
+      },
+
+      renderCustomerAuth() {
+        const isSignup = this.authMode === 'signup';
+        return `
+          <section class="max-w-lg mx-auto my-12 sm:my-16 px-4 fade-in">
+            <div class="bg-white border border-stone-200 rounded-3xl shadow-xl overflow-hidden">
+              <div class="bg-[#141414] text-white p-8">
+                <p class="text-[10px] uppercase tracking-[0.25em] gold-text font-bold mb-2">Agio Photography • Client Account</p>
+                <h1 class="font-serif-editorial text-3xl font-semibold">${isSignup ? 'Create Your Booking Account' : 'Sign In to Your Bookings'}</h1>
+                <p class="text-xs text-stone-300 mt-2 leading-relaxed">
+                  ${isSignup
+                    ? 'Sign up once to reserve photography sessions and view all of your bookings anytime.'
+                    : 'Sign in with your email and password to view and manage your bookings.'}
+                </p>
+              </div>
+
+              <div class="grid grid-cols-2 border-b border-stone-200 text-xs font-bold">
+                <button type="button" onclick="app.authMode='signup'; app.render()" class="py-3.5 ${isSignup ? 'bg-[#C5A059]/10 text-[#141414] border-b-2 border-[#C5A059]' : 'text-stone-400'}">Sign Up (New Client)</button>
+                <button type="button" onclick="app.authMode='login'; app.render()" class="py-3.5 ${!isSignup ? 'bg-[#C5A059]/10 text-[#141414] border-b-2 border-[#C5A059]' : 'text-stone-400'}">Sign In (Existing)</button>
+              </div>
+
+              <form onsubmit="app.handleCustomerAuth(event)" class="p-8 space-y-4 text-xs">
+                ${isSignup ? `
+                  <div>
+                    <label class="block font-bold mb-1">Full Name *</label>
+                    <input name="name" required placeholder="e.g. Foster Donkor" class="w-full px-4 py-3 rounded-xl border border-stone-300 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Phone / WhatsApp *</label>
+                    <input name="phone" required placeholder="e.g. +233 54 000 0000" class="w-full px-4 py-3 rounded-xl border border-stone-300 text-sm" />
+                  </div>
+                ` : ''}
+                <div>
+                  <label class="block font-bold mb-1">Email Address *</label>
+                  <input name="email" type="email" required placeholder="you@example.com" class="w-full px-4 py-3 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">Password *</label>
+                  <input name="password" type="password" required minlength="4" placeholder="Create or enter password" class="w-full px-4 py-3 rounded-xl border border-stone-300 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-[#141414] text-white text-sm font-bold hover:bg-[#C5A059] transition">
+                  ${isSignup ? 'Sign Up & Continue to Booking →' : 'Sign In & View Bookings →'}
+                </button>
+                <div class="text-center pt-1">
+                  <button type="button" onclick="app.setView('public','home')" class="text-stone-500 underline">Back to Home</button>
+                </div>
+              </form>
+            </div>
+          </section>
+        `;
       },
 
       renderFooter() {
@@ -685,7 +863,7 @@
               <h4 class="text-white font-semibold text-xs uppercase tracking-wider mb-4">Client Access</h4>
               <ul class="space-y-2 text-sm text-stone-400">
                 <li><button onclick="app.startBooking()" class="hover:text-[#C5A059]">Book an Online Session</button></li>
-                <li><button onclick="app.setView('portal')" class="hover:text-[#C5A059]">Customer Booking Portal</button></li>
+                <li><button onclick="app.setView('portal')" class="hover:text-[#C5A059]">My Bookings</button></li>
                 <li><a href="${this.esc(s.integrations.zoomMeetingLink)}" target="_blank" class="hover:text-[#C5A059]">Zoom Discovery Call</a></li>
               </ul>
             </div>
@@ -726,7 +904,7 @@
                       ${this.esc(s.tagline)}
                     </h1>
                     <p class="text-stone-300 text-base sm:text-lg leading-relaxed mb-9 font-light">
-                      From luxury heirloom weddings and fine-art portraits to architectural and executive campaigns, reserve your session online with real-time photographer availability.
+                      From luxury heirloom weddings and fine-art portraits to architectural and executive campaigns, create an account and reserve your session online.
                     </p>
                     <div class="flex flex-wrap gap-4">
                       <button onclick="app.startBooking()" class="px-8 py-4 rounded-xl text-sm font-semibold uppercase tracking-wider text-white gold-bg shadow-xl hover:opacity-95 transition">Book an Appointment</button>
@@ -1061,7 +1239,7 @@
                 <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 text-2xl font-bold">✓</div>
                 <span class="text-xs font-bold uppercase tracking-widest gold-text">Booking Reference: ${this.esc(cb.bookingRef)}</span>
                 <h2 class="font-serif-editorial text-3xl font-semibold mt-2">Your Photoshoot Request is Registered</h2>
-                <p class="text-sm text-stone-600 mt-2">Confirmation registered for <strong>${this.esc(cb.clientEmail)}</strong> and saved to Google Sheets.</p>
+                <p class="text-sm text-stone-600 mt-2">Registered for <strong>${this.esc(cb.clientEmail)}</strong> and saved to Google Sheets.</p>
                 <div class="mt-8 bg-stone-50 rounded-2xl p-6 text-left border border-stone-200 space-y-2.5 text-xs">
                   <div class="flex justify-between"><span class="text-stone-500">Package:</span><strong>${this.esc(cb.serviceName)}</strong></div>
                   <div class="flex justify-between"><span class="text-stone-500">Photographer:</span><strong>${this.esc(cb.photographerName)}</strong></div>
@@ -1070,7 +1248,7 @@
                   <div class="flex justify-between"><span class="text-stone-500">Total Package:</span><strong>${cur}${cb.totalAmount.toLocaleString()}</strong></div>
                 </div>
                 <div class="mt-8 flex flex-wrap justify-center gap-4">
-                  <button onclick="app.setView('portal')" class="px-7 py-3.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider">Open Customer Portal</button>
+                  <button onclick="app.setView('portal')" class="px-7 py-3.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider">View My Bookings</button>
                   <button onclick="app.setView('public','home')" class="px-7 py-3.5 rounded-xl border border-stone-300 text-xs font-semibold uppercase tracking-wider">Back to Home</button>
                 </div>
               </div>
@@ -1114,7 +1292,7 @@
             <div class="flex justify-between items-center mb-6">
               <div>
                 <h1 class="font-serif-editorial text-3xl font-semibold">Online Session Booking</h1>
-                <p class="text-xs text-stone-500">Live availability • Google Sheets synced</p>
+                <p class="text-xs text-stone-500">Signed in as <strong>${this.esc(this.customerUser?.email || '')}</strong> • Google Sheets synced</p>
               </div>
               <button onclick="app.setView('public','home')" class="text-xs font-semibold text-stone-500 hover:text-[#141414]">← Cancel</button>
             </div>
@@ -1142,22 +1320,6 @@
                       </div>
                     `).join('')}
                   </div>
-                  ${srv?.addons?.length ? `
-                    <div class="pt-4 border-t border-stone-200 mb-6">
-                      <h3 class="text-xs font-bold uppercase tracking-wider text-stone-500 mb-3">Optional Add-Ons</h3>
-                      <div class="space-y-2">
-                        ${srv.addons.map((ad) => {
-                          const checked = d.addonIds.includes(ad.id);
-                          return `
-                            <label class="flex items-center justify-between p-3 rounded-xl border cursor-pointer ${checked ? 'border-[#C5A059] bg-[#C5A059]/5' : 'border-stone-200'}">
-                              <span class="text-xs font-medium"><input type="checkbox" ${checked ? 'checked' : ''} onchange="app.toggleAddon('${ad.id}')" class="mr-2" />${this.esc(ad.name)}</span>
-                              <span class="text-xs font-bold">+${cur}${ad.price}</span>
-                            </label>
-                          `;
-                        }).join('')}
-                      </div>
-                    </div>
-                  ` : ''}
                   <div class="flex justify-end">
                     <button onclick="app.bookingDraft.step=2; app.render()" class="px-7 py-3 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#C5A059]">Continue →</button>
                   </div>
@@ -1228,16 +1390,16 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label class="block font-semibold mb-1">Full Name *</label>
-                        <input value="${this.esc(d.clientName)}" oninput="app.bookingDraft.clientName=this.value" placeholder="e.g. Ama Serwaa" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                        <input value="${this.esc(d.clientName)}" oninput="app.bookingDraft.clientName=this.value" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                       </div>
                       <div>
                         <label class="block font-semibold mb-1">Phone / WhatsApp *</label>
-                        <input value="${this.esc(d.clientPhone)}" oninput="app.bookingDraft.clientPhone=this.value" placeholder="+233 24 000 0000" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                        <input value="${this.esc(d.clientPhone)}" oninput="app.bookingDraft.clientPhone=this.value" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                       </div>
                     </div>
                     <div>
                       <label class="block font-semibold mb-1">Email Address *</label>
-                      <input type="email" value="${this.esc(d.clientEmail)}" oninput="app.bookingDraft.clientEmail=this.value" placeholder="client@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+                      <input type="email" value="${this.esc(d.clientEmail)}" oninput="app.bookingDraft.clientEmail=this.value" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
                     </div>
                     <div>
                       <label class="block font-semibold mb-1">Special Photoshoot Requirements</label>
@@ -1251,7 +1413,7 @@
                 ` : ''}
 
                 ${d.step === 5 ? `
-                  <h2 class="font-serif-editorial text-2xl font-semibold mb-5">Payment &amp; Gateway Verification</h2>
+                  <h2 class="font-serif-editorial text-2xl font-semibold mb-5">Payment &amp; Checkout</h2>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                     <div onclick="app.bookingDraft.paymentOption='deposit'; app.render()" class="p-4 rounded-xl border-2 cursor-pointer ${d.paymentOption === 'deposit' ? 'border-[#C5A059] bg-[#C5A059]/5' : 'border-stone-200'}">
                       <span class="text-xs font-bold uppercase gold-text">Pay Retainer Deposit (${depositPercent}%)</span>
@@ -1282,13 +1444,6 @@
             </div>
           </div>
         `;
-      },
-
-      toggleAddon(id) {
-        const idx = this.bookingDraft.addonIds.indexOf(id);
-        if (idx >= 0) this.bookingDraft.addonIds.splice(idx, 1);
-        else this.bookingDraft.addonIds.push(id);
-        this.render();
       },
 
       selectBookingSlot(idx) {
@@ -1322,9 +1477,9 @@
 
         const d = this.bookingDraft;
         const srv = this.state.services.find((x) => x.id === d.serviceId) || this.state.services[0];
-        const selectedAddons = (srv?.addons || []).filter((a) => d.addonIds.includes(a.id));
-        const totalAmount = Number(srv.price) + selectedAddons.reduce((s, a) => s + Number(a.price), 0);
+        const totalAmount = Number(srv.price);
         const bookingRef = 'AGIO-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+        const clientEmail = (d.clientEmail || this.customerUser?.email || '').trim();
 
         const record = {
           action: 'createBooking',
@@ -1340,9 +1495,9 @@
           date: d.date,
           startTime: d.slot.startTime,
           endTime: d.slot.endTime,
-          clientName: d.clientName.trim(),
-          clientEmail: d.clientEmail.trim(),
-          clientPhone: d.clientPhone.trim(),
+          clientName: (d.clientName || this.customerUser?.name || '').trim(),
+          clientEmail,
+          clientPhone: (d.clientPhone || this.customerUser?.phone || '').trim(),
           totalAmount,
           amountPaid: 0,
           balanceRemaining: totalAmount,
@@ -1364,47 +1519,52 @@
         this.render();
       },
 
-      portalEmail: '',
       portalReference: '',
       renderCustomerPortal() {
+        if (!this.customerUser) return this.renderCustomerAuth();
         const cur = this.state.settings.currency;
-        const email = this.portalEmail.trim().toLowerCase();
-        const reference = this.portalReference.trim().toLowerCase();
-        const list = (email && reference)
-          ? this.state.appointments.filter((a) => String(a.clientEmail || '').trim().toLowerCase() === email && String(a.bookingRef || '').trim().toLowerCase() === reference)
-          : [];
+        const myEmail = String(this.customerUser.email || '').trim().toLowerCase();
+        const refFilter = this.portalReference.trim().toLowerCase();
+
+        const list = this.state.appointments.filter((a) => {
+          const matchEmail = String(a.clientEmail || '').trim().toLowerCase() === myEmail;
+          const matchRef = !refFilter || String(a.bookingRef || '').trim().toLowerCase().includes(refFilter);
+          return matchEmail && matchRef;
+        });
 
         return `
           <div class="py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 fade-in">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
               <div>
-                <span class="text-xs font-semibold uppercase tracking-[0.2em] gold-text">Client Self-Service</span>
-                <h1 class="font-serif-editorial text-3xl font-semibold">Customer Booking Portal</h1>
+                <span class="text-xs font-semibold uppercase tracking-[0.2em] gold-text">Signed in as ${this.esc(this.customerUser.name || this.customerUser.email)}</span>
+                <h1 class="font-serif-editorial text-3xl font-semibold">My Bookings</h1>
               </div>
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
                 <button onclick="app.pullFromGoogleSheet()" class="px-4 py-2.5 rounded-xl border border-stone-300 text-xs font-semibold hover:bg-stone-50">Refresh Status</button>
                 <button onclick="app.startBooking()" class="px-5 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#C5A059]">+ New Session</button>
+                <button onclick="app.logoutCustomer()" class="px-4 py-2.5 rounded-xl border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50">Sign Out</button>
               </div>
             </div>
 
-            <div class="bg-white p-5 rounded-2xl border border-stone-200 mb-8">
-              <div class="grid sm:grid-cols-2 gap-3">
-                <input type="email" value="${this.esc(this.portalEmail)}" oninput="app.portalEmail=this.value; app.render()" placeholder="Your booking email" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
-                <input value="${this.esc(this.portalReference)}" oninput="app.portalReference=this.value; app.render()" placeholder="Booking reference (e.g. AGIO-RK08U)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+            <div class="bg-white p-5 rounded-2xl border border-stone-200 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="text-xs text-stone-600">
+                Showing bookings for <strong>${this.esc(this.customerUser.email)}</strong>
               </div>
+              <input value="${this.esc(this.portalReference)}" oninput="app.portalReference=this.value; app.render()" placeholder="Filter by reference (optional, e.g. AGIO-RK08U)" class="sm:w-72 px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
             </div>
 
             ${list.length === 0 ? `
               <div class="bg-white rounded-2xl border border-stone-200 p-12 text-center">
-                <h3 class="font-serif-editorial text-xl font-semibold mb-2">No Appointments Found</h3>
-                <p class="text-xs text-stone-500">Enter both your booking email and exact reference to check your status.</p>
+                <h3 class="font-serif-editorial text-xl font-semibold mb-2">No Bookings Yet for ${this.esc(this.customerUser.email)}</h3>
+                <p class="text-xs text-stone-500 mb-6">Reserve a photography package and your booking will appear right here.</p>
+                <button onclick="app.startBooking()" class="px-6 py-3 rounded-xl gold-bg text-white text-xs font-semibold uppercase">Book Now</button>
               </div>
             ` : `
               <div class="space-y-4">
                 ${list.map((a) => `
                   <div class="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm">
                     <span class="font-mono font-bold text-xs gold-text">${this.esc(a.bookingRef)}</span>
-                    <span class="ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${a.status === 'Confirmed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}">${this.esc(a.status)}</span>
+                    <span class="ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${a.status === 'Confirmed' ? 'bg-emerald-50 text-emerald-700' : a.status === 'Cancelled' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}">${this.esc(a.status)}</span>
                     <h3 class="font-serif-editorial text-xl font-semibold mt-1">${this.esc(a.serviceName)}</h3>
                     <p class="text-xs text-stone-500">${this.esc(a.clientName)} • ${a.date} at ${this.formatTime12(a.startTime)} • ${cur}${Number(a.totalAmount || 0).toLocaleString()}</p>
                   </div>
