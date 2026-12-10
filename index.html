@@ -127,13 +127,20 @@
   <div id="modal-root"></div>
 
   <script>
-    // =========================================================================
-    // 1. DEFAULT SEED DATA (12 FULL PHOTOGRAPHY SERVICES, STAFF, PORTFOLIO)
-    // =========================================================================
+    const GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyGHiSGha-wr3GDDqgDftcbKdXu2CANwJzv6QII0a4U4sbUX0rA6-Ut4s2c3EL-PQPn4w/exec';
+
+    async function saveBookingToSheet(bookingData) {
+      const response = await fetch(GOOGLE_SHEET_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(bookingData)
+      });
+      return await response.json();
+    }
+
     const DEFAULT_DATA = {
       settings: {
-        googleScriptUrl: 'https://script.google.com/macros/s/AKfycbwNrlyLSzQ4DhmCFZ-eEESbi0w34OCLHSbsJHDrSEiLTDCOu0TcvzcmiZ8CVvUDDQyaBg/exec',
-        googleSheetId: '',
+        googleScriptUrl: GOOGLE_SHEET_URL,
         studioName: 'Agio Photography',
         tagline: 'Timeless Editorial & Fine Art Photography',
         accentColor: '#C5A059',
@@ -147,21 +154,7 @@
         bookingPolicy: 'A non-refundable retainer deposit (30%–50%) locks your date and photographer. Remaining balance is due 48 hours prior to the session.',
         cancellationPolicy: 'Complimentary rescheduling up to 72 hours before your scheduled shoot. Cancellations within 48 hours forfeit the retainer deposit.',
         terms: 'Agio Photography retains copyright and grants clients personal print & digital sharing rights. Commercial licensing available.',
-        intakeQuestions: [
-          'What mood, aesthetic, or color palette do you envision for this shoot?',
-          'Are there specific must-have poses, products, or family groupings?'
-        ],
-        lastSyncedAt: '',
-        gateways: {
-          paystackPublicKey: '',
-          flutterwavePublicKey: '',
-          stripePublishableKey: '',
-          paypalClientId: ''
-        },
         integrations: {
-          emailSender: 'bookings@agiophotography.com',
-          smsProvider: 'Twilio / Hubtel',
-          smsApiKey: '',
           zoomMeetingLink: 'https://zoom.us/j/agio-photography-consult'
         }
       },
@@ -208,10 +201,10 @@
         },
         {
           id: 'staff_amara',
-          name: 'Paul Agyemang',
+          name: 'Amara Boateng',
           role: 'Administrator',
           title: 'Lifestyle, Family & Celebrations Specialist',
-          email: 'agio@agiophotography.com',
+          email: 'amara@agiophotography.com',
           phone: '+233 54 358 5265',
           photoUrl: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=800&q=80',
           bio: 'Captures candid milestone graduations, joyful birthday celebrations, multi-generational family heirlooms, and gala events.',
@@ -425,194 +418,17 @@
       inquiries: []
     };
 
-    // =========================================================================
-    // 2. GOOGLE APPS SCRIPT CODE (PASTE INTO GOOGLE SHEET -> EXTENSIONS -> APPS SCRIPT)
-    // =========================================================================
-    const GOOGLE_APPS_SCRIPT_CODE = `// 1. Open your Google Sheet -> Extensions -> Apps Script
-// 2. Paste this script, click Save, then click Deploy -> New deployment -> Web app
-// 3. Execute as: Me | Who has access: Anyone -> Deploy & copy Web App URL
-
-const COLLECTIONS = [
-  'Bookings',
-  'Customers',
-  'Services',
-  'Photographers',
-  'Reviews',
-  'BlockedSlots',
-  'Inquiries',
-  'Staff',
-  'Settings'
-];
-
-function getOrCreateSheet_(collection) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(collection);
-  if (!sheet) {
-    sheet = ss.insertSheet(collection);
-    sheet.appendRow(['id', 'updated_at', 'data_json']);
-  } else if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['id', 'updated_at', 'data_json']);
-  }
-  return sheet;
-}
-
-function readAllRecords_() {
-  const records = [];
-  COLLECTIONS.forEach((col) => {
-    const sheet = getOrCreateSheet_(col);
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1) {
-      const rows = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
-      rows.forEach((r) => {
-        if (!r[0]) return;
-        let parsed = {};
-        try {
-          parsed = r[2] ? JSON.parse(r[2]) : {};
-        } catch (e) {
-          parsed = {};
-        }
-        records.push({
-          id: String(r[0]),
-          collection: col,
-          updated_at: String(r[1] || ''),
-          data: parsed
-        });
-      });
-    }
-  });
-  return records;
-}
-
-function upsertRow_(collection, item) {
-  const sheet = getOrCreateSheet_(collection);
-  const id = String(item.id || (collection.toLowerCase() + '_' + Date.now()));
-  item.id = id;
-  const nowIso = new Date().toISOString();
-  const jsonStr = JSON.stringify(item);
-  const lastRow = sheet.getLastRow();
-
-  if (lastRow > 1) {
-    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat().map(String);
-    const idx = ids.indexOf(id);
-    if (idx !== -1) {
-      sheet.getRange(idx + 2, 1, 1, 3).setValues([[id, nowIso, jsonStr]]);
-      return;
-    }
-  }
-  sheet.appendRow([id, nowIso, jsonStr]);
-}
-
-function deleteById_(id) {
-  COLLECTIONS.forEach((col) => {
-    const sheet = getOrCreateSheet_(col);
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1) {
-      const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat().map(String);
-      for (let i = ids.length - 1; i >= 0; i--) {
-        if (ids[i] === String(id)) {
-          sheet.deleteRow(i + 2);
-        }
-      }
-    }
-  });
-}
-
-function jsonResponse_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function doGet(e) {
-  try {
-    const records = readAllRecords_();
-    return jsonResponse_({ ok: true, records });
-  } catch (err) {
-    return jsonResponse_({ ok: false, error: err.message });
-  }
-}
-
-function doPost(e) {
-  try {
-    const body = JSON.parse(e.postData.contents || '{}');
-    const action = body.action || 'upsert';
-
-    if (action === 'delete' && body.id) {
-      deleteById_(body.id);
-      return jsonResponse_({ ok: true, deletedId: body.id });
-    }
-
-    if (action === 'upsertMany' && Array.isArray(body.items)) {
-      body.items.forEach((entry) => {
-        if (entry && entry.collection && entry.data) {
-          upsertRow_(entry.collection, entry.data);
-        }
-      });
-      return jsonResponse_({ ok: true, count: body.items.length });
-    }
-
-    if (body.collection && body.data) {
-      upsertRow_(body.collection, body.data);
-      return jsonResponse_({ ok: true, id: body.data.id });
-    }
-
-    return jsonResponse_({ ok: false, error: 'Unsupported action or payload' });
-  } catch (err) {
-    return jsonResponse_({ ok: false, error: err.message });
-  }
-}`;
-
-    // =========================================================================
-    // 3. STATE MANAGEMENT & DIRECT GOOGLE SHEETS SYNC ENGINE
-    // =========================================================================
-    const STORAGE_KEY = 'agio_photography_google_sheets_db_v1';
-
-    async function agioSheetsRequest(payload = null, overrideConfig = null) {
-      const config = overrideConfig || app?.state?.settings || DEFAULT_DATA.settings;
-      const scriptUrl = String(config.googleScriptUrl || '').trim();
-
-      if (!scriptUrl) {
-        throw new Error('Google Apps Script Web App URL is not configured yet.');
-      }
-
-      const isGet = !payload;
-      const response = await fetch(
-        scriptUrl,
-        isGet
-          ? { method: 'GET' }
-          : {
-              method: 'POST',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify(payload)
-            }
-      );
-
-      const text = await response.text();
-      let result = null;
-      try {
-        result = text ? JSON.parse(text) : null;
-      } catch (e) {
-        throw new Error('Invalid response from Google Apps Script. Ensure Web App access is set to Anyone.');
-      }
-
-      if (!response.ok || (result && result.ok === false)) {
-        throw new Error(result?.error || `Google Sheets error (${response.status})`);
-      }
-
-      return result;
-    }
+    const STORAGE_KEY = 'agio_photography_gsheet_simple_v1';
 
     const app = {
       state: null,
-      view: 'public',        // 'public' | 'booking' | 'portal' | 'admin'
+      view: 'public',
       publicPage: 'home',
       adminTab: 'overview',
-      role: 'Guest',
       staffUser: null,
       staffToken: null,
-      staffAccounts: [],
       portfolioFilter: 'All',
       serviceFilter: 'All',
-      calView: 'weekly',
       calDate: new Date().toISOString().split('T')[0],
       calPhotog: 'all',
       bookingDraft: {
@@ -629,7 +445,6 @@ function doPost(e) {
         clientPhone: '',
         specialRequirements: '',
         referenceImageUrls: '',
-        intakeAnswers: {},
         paymentOption: 'deposit',
         gateway: 'Paystack',
         gatewayRef: '',
@@ -637,262 +452,77 @@ function doPost(e) {
       },
 
       async init() {
-        this.view = 'public';
-        this.publicPage = 'home';
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           try {
             this.state = JSON.parse(saved);
-            this.state.settings = { ...DEFAULT_DATA.settings, ...(this.state.settings || {}) };
+            this.state.settings = { ...DEFAULT_DATA.settings, ...(this.state.settings || {}), googleScriptUrl: GOOGLE_SHEET_URL };
           } catch (e) {
             this.state = JSON.parse(JSON.stringify(DEFAULT_DATA));
           }
         } else {
           this.state = JSON.parse(JSON.stringify(DEFAULT_DATA));
-          this.saveLocal(false);
+          this.saveLocal();
         }
 
         this.applyBrandTheme();
-        this.updateSheetsStatusBadge(this.state.settings.googleScriptUrl ? 'connecting' : 'unconfigured');
+        this.updateSheetsStatus('connecting');
         this.render();
-
-        if (this.state.settings.googleScriptUrl) {
-          await this.pullFromGoogleSheet(true);
-        }
+        await this.pullFromGoogleSheet(true);
       },
 
-      updateSheetsStatusBadge(status = 'connected') {
+      updateSheetsStatus(status) {
         const dot = document.getElementById('sheets-dot');
         const label = document.getElementById('sheets-status-label');
         if (!dot || !label) return;
         if (status === 'connected') {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
           label.textContent = 'Google Sheets: Connected';
-        } else if (status === 'unconfigured') {
-          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-          label.textContent = 'Google Sheets: Local Cache (Add Web App URL)';
         } else if (status === 'error') {
-          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
-          label.textContent = 'Google Sheets: Sync Notice (Local Cache Active)';
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          label.textContent = 'Google Sheets: Local Cache Active';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
           label.textContent = 'Google Sheets: Syncing...';
         }
       },
 
-      async upsertSheetRecords(collection, records) {
-        if (!Array.isArray(records) || records.length === 0) return;
-        if (!this.state.settings.googleScriptUrl) return;
-
-        const items = records.map((item) => {
-          const id = String(item.id || `${collection.toLowerCase()}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-          item.id = id;
-          return { collection, data: item };
-        });
-
-        await agioSheetsRequest({
-          action: 'upsertMany',
-          items
-        });
-      },
-
-      async deleteSheetRecord(id) {
-        if (!id || !this.state.settings.googleScriptUrl) return;
-        await agioSheetsRequest({
-          action: 'delete',
-          id
-        });
-      },
-
       async pullFromGoogleSheet(silent = false) {
-        if (!this.state.settings.googleScriptUrl) {
-          this.updateSheetsStatusBadge('unconfigured');
-          if (!silent) this.openSheetsSetupModal();
-          return;
-        }
         try {
-          this.updateSheetsStatusBadge('syncing');
-          const res = await agioSheetsRequest(null);
-          const rows = Array.isArray(res?.records) ? res.records : [];
-
-          const byCol = (col) => rows.filter((r) => r.collection === col).map((r) => r.data);
-
-          const services = byCol('Services');
-          const photographers = byCol('Photographers');
-          const bookings = byCol('Bookings');
-          const customers = byCol('Customers');
-          const reviews = byCol('Reviews');
-          const blockedSlots = byCol('BlockedSlots');
-          const inquiries = byCol('Inquiries');
-          const staff = byCol('Staff');
-          const settingsList = byCol('Settings');
-
-          if (services.length) this.state.services = services;
-          if (photographers.length) this.state.photographers = photographers;
-          if (bookings.length) this.state.appointments = bookings;
-          if (customers.length) this.state.customers = customers;
-          if (reviews.length) this.state.reviews = reviews;
-          if (blockedSlots.length) this.state.blockedSlots = blockedSlots;
-          if (inquiries.length) this.state.inquiries = inquiries;
-          if (staff.length) this.staffAccounts = staff;
-          if (settingsList.length) {
-            const cloudSettings = { ...settingsList[0] };
-            delete cloudSettings.id;
-            const currentUrl = this.state.settings.googleScriptUrl;
-            const currentSheetId = this.state.settings.googleSheetId;
-            this.state.settings = {
-              ...this.state.settings,
-              ...cloudSettings,
-              googleScriptUrl: cloudSettings.googleScriptUrl || currentUrl,
-              googleSheetId: cloudSettings.googleSheetId || currentSheetId
-            };
+          const res = await fetch(GOOGLE_SHEET_URL);
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.rows) && data.rows.length > 1) {
+            const headers = data.rows[0];
+            const loaded = data.rows.slice(1).filter((r) => r[0]).map((r) => {
+              const obj = {};
+              headers.forEach((h, idx) => { obj[h] = r[idx]; });
+              obj.totalAmount = Number(obj.totalAmount || 0);
+              obj.amountPaid = Number(obj.amountPaid || 0);
+              obj.balanceRemaining = Number(obj.balanceRemaining ?? obj.totalAmount);
+              return obj;
+            });
+            if (loaded.length) {
+              this.state.appointments = loaded;
+              this.saveLocal();
+            }
           }
-
-          if (rows.length === 0) {
-            await this.pushAllToGoogleSheet(true);
-          }
-
-          this.state.settings.lastSyncedAt = new Date().toISOString();
-          this.saveLocal(false);
-          this.applyBrandTheme();
-          this.updateSheetsStatusBadge('connected');
+          this.updateSheetsStatus('connected');
           this.render();
-          if (!silent) this.toast('Synced latest studio data from Google Sheets.');
+          if (!silent) this.toast('Synced with Google Sheets!');
         } catch (err) {
-          console.warn('Google Sheets sync notice:', err.message);
-          this.updateSheetsStatusBadge('error');
-          if (!silent) this.toast('Google Sheets sync notice: ' + err.message, 'error');
+          this.updateSheetsStatus('error');
+          if (!silent) this.toast('Could not reach Google Sheet: ' + err.message, 'error');
         }
       },
 
-      async pushAllToGoogleSheet(silent = false) {
-        if (!this.state.settings.googleScriptUrl) {
-          this.updateSheetsStatusBadge('unconfigured');
-          if (!silent) this.openSheetsSetupModal();
-          return;
-        }
-        try {
-          this.updateSheetsStatusBadge('syncing');
-          const bundle = [
-            ...this.state.services.map((data) => ({ collection: 'Services', data })),
-            ...this.state.photographers.map((data) => ({ collection: 'Photographers', data })),
-            ...this.state.appointments.map((data) => ({ collection: 'Bookings', data })),
-            ...this.state.customers.map((data) => ({ collection: 'Customers', data })),
-            ...this.state.reviews.map((data) => ({ collection: 'Reviews', data })),
-            ...this.state.blockedSlots.map((data) => ({ collection: 'BlockedSlots', data })),
-            ...this.state.inquiries.map((data) => ({ collection: 'Inquiries', data })),
-            ...this.staffAccounts.map((data) => ({ collection: 'Staff', data })),
-            { collection: 'Settings', data: { id: 'studio_settings', ...this.state.settings } }
-          ];
-          await agioSheetsRequest({ action: 'upsertMany', items: bundle });
-          this.state.settings.lastSyncedAt = new Date().toISOString();
-          this.saveLocal(false);
-          this.updateSheetsStatusBadge('connected');
-          if (!silent) this.toast('All studio collections pushed to Google Sheets!');
-        } catch (err) {
-          this.updateSheetsStatusBadge('error');
-          if (!silent) this.toast('Could not push to Google Sheets: ' + err.message, 'error');
-        }
-      },
-
-      saveLocal(triggerCloudPush = false) {
+      saveLocal() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-        if (triggerCloudPush && this.state.settings.googleScriptUrl) {
-          this.pushAllToGoogleSheet(true);
-        }
-      },
-
-      async submitStaffLogin(event) {
-        event.preventDefault();
-        const form = new FormData(event.target);
-        const email = String(form.get('email') || '').trim().toLowerCase();
-        const password = String(form.get('password') || '');
-        const button = event.target.querySelector('button[type="submit"]');
-        button.disabled = true;
-        button.textContent = 'Signing in...';
-
-        try {
-          if (this.state.settings.googleScriptUrl) {
-            await this.pullFromGoogleSheet(true);
-          }
-
-          const matched = (this.staffAccounts || []).find(
-            (u) => String(u.email || '').toLowerCase() === email && u.password === password && u.active !== false
-          );
-
-          if (!matched && (!this.staffAccounts || this.staffAccounts.length === 0) && email === 'admin@agiophotography.com' && password === 'agio1234') {
-            this.staffToken = 'gs_bootstrap_' + Date.now();
-            this.staffUser = {
-              id: 'staff_bootstrap_admin',
-              name: 'Studio Administrator',
-              email: 'admin@agiophotography.com',
-              role: 'Super Administrator'
-            };
-          } else if (matched) {
-            this.staffToken = 'gs_staff_' + Date.now();
-            this.staffUser = {
-              id: matched.id,
-              name: matched.name,
-              email: matched.email,
-              role: matched.role || 'Administrator',
-              photographerId: matched.photographerId || ''
-            };
-          } else {
-            throw new Error('Invalid email or password. (First-time setup default: admin@agiophotography.com / agio1234)');
-          }
-
-          this.role = this.staffUser.role;
-          this.view = 'admin';
-          this.adminTab = 'overview';
-          this.render();
-          this.toast('Welcome, ' + this.staffUser.name + '. Connected to Google Sheets.');
-        } catch (err) {
-          this.toast(err.message || 'Unable to sign in.', 'error');
-          button.disabled = false;
-          button.textContent = 'Sign In';
-        }
-      },
-
-      async refreshStaffBookings() {
-        await this.pullFromGoogleSheet(false);
-      },
-
-      logoutStaff() {
-        this.staffToken = null;
-        this.staffUser = null;
-        this.role = 'Guest';
-        this.view = 'public';
-        this.publicPage = 'home';
-        this.render();
-        this.toast('You have been signed out.');
-      },
-
-      renderStaffLogin() {
-        return `<section class="max-w-xl mx-auto my-12 sm:my-20 px-4 fade-in">
-          <div class="bg-white border border-stone-200 rounded-3xl shadow-xl overflow-hidden">
-            <div class="bg-[#141414] text-white p-8 sm:p-10">
-              <p class="text-[10px] uppercase tracking-[0.25em] gold-text font-bold mb-3">Agio Photography • Google Sheets Workspace</p>
-              <h1 class="font-serif-editorial text-3xl font-semibold">Staff &amp; Admin Login</h1>
-              <p class="text-sm text-stone-300 mt-3 leading-6">Sign in with your studio staff account stored in Google Sheets to manage bookings, services, and schedules.</p>
-            </div>
-            <form onsubmit="app.submitStaffLogin(event)" class="p-8 sm:p-10 space-y-5">
-              <div><label class="block text-xs font-bold mb-2">Work Email</label><input name="email" type="email" autocomplete="username" required class="w-full px-4 py-3 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-400" placeholder="name@agiophotography.com" /></div>
-              <div><label class="block text-xs font-bold mb-2">Password</label><input name="password" type="password" autocomplete="current-password" required class="w-full px-4 py-3 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-400" placeholder="Enter your password" /></div>
-              <button type="submit" class="w-full py-3.5 rounded-xl bg-[#141414] text-white text-sm font-bold hover:bg-[#C5A059] transition">Sign In</button>
-              <div class="flex items-center justify-between pt-2 text-xs text-stone-500">
-                <button type="button" onclick="app.openSheetsSetupModal()" class="underline text-emerald-700 font-semibold">View Google Sheets Setup</button>
-                <button type="button" onclick="app.setView('public','home')" class="underline">Return to website</button>
-              </div>
-            </form>
-          </div>
-        </section>`;
       },
 
       applyBrandTheme() {
-        const color = this.state.settings.accentColor || '#C5A059';
-        document.documentElement.style.setProperty('--accent-gold', color);
-        const nameEl = document.getElementById('header-studio-name');
-        if (nameEl) nameEl.textContent = this.state.settings.studioName;
+        document.documentElement.style.setProperty('--accent-gold', this.state.settings.accentColor || '#C5A059');
+        const el = document.getElementById('header-studio-name');
+        if (el) el.textContent = this.state.settings.studioName;
       },
 
       toast(message, type = 'success') {
@@ -918,7 +548,7 @@ function doPost(e) {
           this.view = 'admin';
           document.getElementById('mobile-drawer').classList.add('hidden');
           this.render();
-          return true;
+          return;
         }
         this.view = view;
         if (subPage) this.publicPage = subPage;
@@ -938,8 +568,6 @@ function doPost(e) {
         if (serviceId) {
           this.bookingDraft.serviceId = serviceId;
           this.bookingDraft.addonIds = [];
-        } else if (!this.bookingDraft.serviceId && this.state.services.length) {
-          this.bookingDraft.serviceId = this.state.services[0].id;
         }
         if (photographerId) {
           this.bookingDraft.photographerId = photographerId;
@@ -947,9 +575,6 @@ function doPost(e) {
         this.setView('booking');
       },
 
-      // =======================================================================
-      // 4. REAL-TIME SLOT AVAILABILITY & DOUBLE-BOOKING PREVENTION ENGINE
-      // =======================================================================
       timeToMins(t) {
         if (!t) return 0;
         const [h, m] = t.split(':').map(Number);
@@ -1032,9 +657,6 @@ function doPost(e) {
         return slots;
       },
 
-      // =======================================================================
-      // 5. MAIN VIEW ROUTER & RENDERER
-      // =======================================================================
       render() {
         document.querySelectorAll('.nav-link').forEach((btn) => {
           if (this.view === 'public' && btn.dataset.page === this.publicPage) {
@@ -1095,7 +717,6 @@ function doPost(e) {
                 <li><button onclick="app.startBooking()" class="hover:text-[#C5A059]">Book an Online Session</button></li>
                 <li><button onclick="app.setView('portal')" class="hover:text-[#C5A059]">Customer Booking Portal</button></li>
                 <li><a href="${this.esc(s.integrations.zoomMeetingLink)}" target="_blank" class="hover:text-[#C5A059]">Zoom Discovery Call</a></li>
-                <li><button onclick="app.openSheetsSetupModal()" class="hover:text-[#C5A059]">Google Sheets Setup</button></li>
               </ul>
             </div>
             <div>
@@ -1109,14 +730,11 @@ function doPost(e) {
           </div>
           <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 pt-6 border-t border-stone-800 flex flex-col sm:flex-row justify-between text-xs text-stone-500 gap-2">
             <span>© ${new Date().getFullYear()} ${this.esc(s.studioName)}. All rights reserved.</span>
-            <span>HTML5 + Vanilla JS + Google Sheets Database</span>
+            <span>HTML5 + Vanilla JS + Google Sheets</span>
           </div>
         `;
       },
 
-      // =======================================================================
-      // 6. PUBLIC WEBSITE VIEWS
-      // =======================================================================
       renderPublicView() {
         const s = this.state.settings;
         const cur = s.currency;
@@ -1507,7 +1125,6 @@ function doPost(e) {
           `;
         }
 
-        // FAQs Page
         const faqs = [
           { q: 'How do I reserve my photoshoot date?', a: 'Use our online booking system to select your service, photographer, date, and real-time open slot. Submitting your retainer deposit locks your session immediately.' },
           { q: 'Can I reschedule my appointment?', a: 'Yes—open the Customer Booking Portal anytime up to 72 hours before your session to move to another open time slot at no charge.' },
@@ -1536,10 +1153,10 @@ function doPost(e) {
         `;
       },
 
-      async handleReviewSubmit(e) {
+      handleReviewSubmit(e) {
         e.preventDefault();
         const fd = new FormData(e.target);
-        const review = {
+        this.state.reviews.unshift({
           id: 'rev_' + Date.now(),
           clientName: fd.get('clientName'),
           serviceName: fd.get('serviceName'),
@@ -1547,22 +1164,16 @@ function doPost(e) {
           comment: fd.get('comment'),
           date: new Date().toISOString().split('T')[0],
           status: 'pending'
-        };
-        this.state.reviews.unshift(review);
-        this.saveLocal(false);
-        try {
-          await this.upsertSheetRecords('Reviews', [review]);
-        } catch (err) {
-          console.warn('Google Sheets review insert:', err.message);
-        }
+        });
+        this.saveLocal();
         e.target.reset();
         this.toast('Review submitted! It will appear once approved by an administrator.');
       },
 
-      async handleContactSubmit(e) {
+      handleContactSubmit(e) {
         e.preventDefault();
         const fd = new FormData(e.target);
-        const inquiry = {
+        this.state.inquiries.unshift({
           id: 'inq_' + Date.now(),
           name: fd.get('name'),
           phone: fd.get('phone'),
@@ -1570,14 +1181,8 @@ function doPost(e) {
           subject: fd.get('subject'),
           message: fd.get('message'),
           createdAt: new Date().toISOString()
-        };
-        this.state.inquiries.unshift(inquiry);
-        this.saveLocal(false);
-        try {
-          await this.upsertSheetRecords('Inquiries', [inquiry]);
-        } catch (err) {
-          console.warn('Google Sheets inquiry insert:', err.message);
-        }
+        });
+        this.saveLocal();
         e.target.reset();
         this.toast('Inquiry sent! Our studio concierge will respond shortly.');
       },
@@ -1605,9 +1210,6 @@ function doPost(e) {
         document.getElementById('modal-root').innerHTML = '';
       },
 
-      // =======================================================================
-      // 7. 5-STEP ONLINE BOOKING WIZARD
-      // =======================================================================
       renderBookingWizard() {
         const d = this.bookingDraft;
         const s = this.state.settings;
@@ -1623,7 +1225,7 @@ function doPost(e) {
                 <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 text-2xl font-bold">✓</div>
                 <span class="text-xs font-bold uppercase tracking-widest gold-text">Booking Reference: ${this.esc(cb.bookingRef)}</span>
                 <h2 class="font-serif-editorial text-3xl font-semibold mt-2">Your Photoshoot Request is Registered</h2>
-                <p class="text-sm text-stone-600 mt-2">Confirmation registered for <strong>${this.esc(cb.clientEmail)}</strong> and stored in Google Sheets.</p>
+                <p class="text-sm text-stone-600 mt-2">Confirmation registered for <strong>${this.esc(cb.clientEmail)}</strong> and saved to Google Sheets.</p>
                 <div class="mt-8 bg-stone-50 rounded-2xl p-6 text-left border border-stone-200 space-y-2.5 text-xs">
                   <div class="flex justify-between"><span class="text-stone-500">Package:</span><strong>${this.esc(cb.serviceName)}</strong></div>
                   <div class="flex justify-between"><span class="text-stone-500">Photographer:</span><strong>${this.esc(cb.photographerName)}</strong></div>
@@ -1848,7 +1450,6 @@ function doPost(e) {
                 ` : ''}
               </div>
 
-              <!-- Summary Sidebar -->
               <div class="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm h-fit text-xs space-y-3">
                 <h3 class="font-serif-editorial text-lg font-semibold border-b pb-3">Summary</h3>
                 <div><span class="text-stone-400 block">Package</span><strong class="text-sm">${this.esc(srv?.name)}</strong></div>
@@ -1903,8 +1504,6 @@ function doPost(e) {
         const totalAmount = Number(srv.price) + selectedAddons.reduce((s, a) => s + Number(a.price), 0);
         const depositAmount = Math.round((totalAmount * (srv.depositPercent || 40)) / 100);
         const hasReference = Boolean(d.gatewayRef.trim());
-        const amountPaid = 0;
-        const balanceRemaining = totalAmount - amountPaid;
         const bookingRef = 'AGIO-' + Math.random().toString(36).substring(2, 7).toUpperCase();
 
         const record = {
@@ -1913,7 +1512,6 @@ function doPost(e) {
           serviceId: srv.id,
           serviceName: srv.name,
           durationMinutes: srv.durationMinutes || 60,
-          addons: selectedAddons,
           photographerId: d.slot.photographerId,
           photographerName: d.slot.photographerName,
           locationType: d.locationType,
@@ -1925,11 +1523,10 @@ function doPost(e) {
           clientEmail: d.clientEmail.trim(),
           clientPhone: d.clientPhone.trim(),
           specialRequirements: d.specialRequirements.trim(),
-          referenceImageUrls: d.referenceImageUrls.split(',').map((x) => x.trim()).filter(Boolean),
           totalAmount,
           depositAmount,
-          amountPaid,
-          balanceRemaining,
+          amountPaid: 0,
+          balanceRemaining: totalAmount,
           paymentGateway: d.gateway,
           gatewayReference: d.gatewayRef.trim() || null,
           paymentStatus: hasReference ? 'Pending Verification' : 'Pending Payment',
@@ -1938,72 +1535,20 @@ function doPost(e) {
         };
 
         try {
-          if (this.state.settings.googleScriptUrl) {
-            const latestRes = await agioSheetsRequest(null);
-            const existingBookings = (latestRes?.records || [])
-              .filter((r) => r.collection === 'Bookings')
-              .map((r) => r.data);
-            const conflict = existingBookings.some(
-              (a) =>
-                a.date === record.date &&
-                a.photographerId === record.photographerId &&
-                a.status !== 'Cancelled' &&
-                a.startTime < record.endTime &&
-                record.startTime < a.endTime
-            );
-            if (conflict) {
-              throw new Error('That appointment slot was just booked. Please pick another time.');
-            }
-            await this.upsertSheetRecords('Bookings', [record]);
-          }
+          await saveBookingToSheet(record);
+          this.updateSheetsStatus('connected');
         } catch (err) {
-          this.toast(err.message || 'Could not save booking to Google Sheets.', 'error');
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = 'Complete Booking';
-          }
-          return;
+          this.updateSheetsStatus('error');
+          this.toast('Saved locally; Google Sheet sync had an issue: ' + err.message, 'error');
         }
 
         this.state.appointments.unshift(record);
-
-        let customerObj = this.state.customers.find((c) => c.email.toLowerCase() === record.clientEmail.toLowerCase());
-        if (customerObj) {
-          customerObj.totalBookings = (customerObj.totalBookings || 1) + 1;
-          customerObj.lastBookingDate = record.date;
-        } else {
-          customerObj = {
-            id: 'cust_' + Date.now(),
-            name: record.clientName,
-            email: record.clientEmail,
-            phone: record.clientPhone,
-            preferredService: record.serviceName,
-            lastBookingDate: record.date,
-            totalBookings: 1,
-            notes: record.specialRequirements
-          };
-          this.state.customers.unshift(customerObj);
-        }
-
-        try {
-          await this.upsertSheetRecords('Customers', [customerObj]);
-        } catch (e) {
-          console.warn('Customer CRM sync notice:', e.message);
-        }
-
-        this.saveLocal(false);
+        this.saveLocal();
         d.confirmedBooking = record;
-        this.toast(
-          this.state.settings.googleScriptUrl
-            ? `Booking ${bookingRef} saved to Google Sheets!`
-            : `Booking ${bookingRef} saved locally (connect Google Sheets URL in setup).`
-        );
+        this.toast(`Booking ${bookingRef} sent to Google Sheets!`);
         this.render();
       },
 
-      // =======================================================================
-      // 8. CUSTOMER BOOKING PORTAL
-      // =======================================================================
       portalEmail: '',
       portalReference: '',
       renderCustomerPortal() {
@@ -2054,16 +1599,10 @@ function doPost(e) {
                         <h3 class="font-serif-editorial text-xl font-semibold mt-1">${this.esc(a.serviceName)}</h3>
                         <p class="text-xs text-stone-500">${this.esc(a.clientName)} • ${a.date} at ${this.formatTime12(a.startTime)} with ${this.esc(a.photographerName)}</p>
                       </div>
-                      <div class="flex flex-wrap gap-2">
-                        <button onclick="app.openReceiptModal('${a.id}')" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold">Print Receipt</button>
-                        ${a.status !== 'Cancelled' ? `
-                          <button onclick="app.openRescheduleModal('${a.id}')" class="px-3.5 py-2 rounded-xl border gold-border gold-text text-xs font-semibold">Reschedule</button>
-                          <button onclick="app.cancelBooking('${a.id}')" class="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold">Cancel</button>
-                        ` : ''}
-                      </div>
+                      <button onclick="app.openReceiptModal('${a.id}')" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold">Print Receipt</button>
                     </div>
                     <div class="pt-4 grid grid-cols-3 gap-4 text-xs">
-                      <div><span class="text-stone-400 block">Total</span><strong>${cur}${Number(a.totalAmount).toLocaleString()}</strong></div>
+                      <div><span class="text-stone-400 block">Total</span><strong>${cur}${Number(a.totalAmount || 0).toLocaleString()}</strong></div>
                       <div><span class="text-stone-400 block">Paid</span><strong class="text-emerald-700">${cur}${Number(a.amountPaid || 0).toLocaleString()}</strong></div>
                       <div><span class="text-stone-400 block">Remaining</span><strong class="gold-text">${cur}${Number(a.balanceRemaining || 0).toLocaleString()}</strong></div>
                     </div>
@@ -2073,53 +1612,6 @@ function doPost(e) {
             `}
           </div>
         `;
-      },
-
-      async cancelBooking(id) {
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        a.status = 'Cancelled';
-        this.saveLocal(false);
-        await this.upsertSheetRecords('Bookings', [a]);
-        this.toast(`Booking ${a.bookingRef} cancelled.`);
-        this.render();
-      },
-
-      openRescheduleModal(id) {
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        const photog = this.state.photographers.find((p) => p.id === a.photographerId);
-        const renderSlotsFor = (dateVal) => {
-          const slots = this.getSlotsForPhotographer(dateVal, a.durationMinutes || 60, photog, a.id).filter((s) => s.available);
-          return slots.length
-            ? slots.map((s) => `<button onclick="app.confirmReschedule('${a.id}','${dateVal}','${s.startTime}','${s.endTime}')" class="py-2 px-3 rounded-lg border hover:border-[#C5A059] text-xs font-semibold">${this.formatTime12(s.startTime)}</button>`).join('')
-            : '<p class="text-xs text-stone-400 col-span-3">No open slots on this date.</p>';
-        };
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-              <h3 class="font-serif-editorial text-xl font-semibold mb-1">Reschedule ${this.esc(a.bookingRef)}</h3>
-              <p class="text-xs text-stone-500 mb-4">${this.esc(this.state.settings.cancellationPolicy)}</p>
-              <input type="date" min="${new Date().toISOString().split('T')[0]}" value="${a.date}" onchange="document.getElementById('resched-slots').innerHTML = (${renderSlotsFor.toString()})(this.value)" class="w-full px-3.5 py-2 rounded-xl border mb-4 text-sm" />
-              <div id="resched-slots" class="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto mb-4">${renderSlotsFor(a.date)}</div>
-              <button onclick="app.closeModal()" class="w-full py-2 border rounded-xl text-xs font-semibold">Close</button>
-            </div>
-          </div>
-        `;
-      },
-
-      async confirmReschedule(id, date, startTime, endTime) {
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        a.date = date;
-        a.startTime = startTime;
-        a.endTime = endTime;
-        a.status = 'Confirmed';
-        this.saveLocal(false);
-        await this.upsertSheetRecords('Bookings', [a]);
-        this.closeModal();
-        this.toast('Appointment rescheduled in Google Sheets!');
-        this.render();
       },
 
       openReceiptModal(id) {
@@ -2142,9 +1634,7 @@ function doPost(e) {
                 <div class="flex justify-between"><span class="text-stone-500">Package:</span><strong>${this.esc(a.serviceName)}</strong></div>
                 <div class="flex justify-between"><span class="text-stone-500">Session Date:</span><strong>${a.date} • ${this.formatTime12(a.startTime)}</strong></div>
                 <div class="flex justify-between"><span class="text-stone-500">Photographer:</span><strong>${this.esc(a.photographerName)}</strong></div>
-                <div class="flex justify-between pt-3 border-t text-sm"><span>Total Amount:</span><strong>${cur}${Number(a.totalAmount).toLocaleString()}</strong></div>
-                <div class="flex justify-between text-emerald-700 font-semibold"><span>Verified Paid:</span><span>${cur}${Number(a.amountPaid || 0).toLocaleString()}</span></div>
-                <div class="flex justify-between gold-text font-bold"><span>Balance Due:</span><span>${cur}${Number(a.balanceRemaining || 0).toLocaleString()}</span></div>
+                <div class="flex justify-between pt-3 border-t text-sm"><span>Total Amount:</span><strong>${cur}${Number(a.totalAmount || 0).toLocaleString()}</strong></div>
               </div>
               <div class="flex justify-end gap-2 no-print">
                 <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">Print / PDF</button>
@@ -2155,775 +1645,90 @@ function doPost(e) {
         `;
       },
 
-      // =======================================================================
-      // 9. GOOGLE SHEETS SETUP MODAL (APPS SCRIPT + WEB APP URL CONFIG)
-      // =======================================================================
-      openSheetsSetupModal() {
-        const s = this.state.settings;
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl border border-stone-200 my-8">
-              <div class="flex justify-between items-start mb-4">
-                <div>
-                  <span class="text-xs font-bold uppercase tracking-widest text-emerald-700">Spreadsheet Database</span>
-                  <h2 class="font-serif-editorial text-2xl font-semibold">Google Sheets Setup</h2>
-                </div>
-                <button onclick="app.closeModal()" class="text-stone-400 hover:text-stone-800 text-lg font-bold">✕</button>
-              </div>
-
-              <p class="text-xs text-stone-600 leading-relaxed mb-4">
-                1. Create a Google Sheet, click <strong>Extensions &rarr; Apps Script</strong>, paste the script below, and deploy as a <strong>Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).<br/>
-                2. Paste your Web App URL below and click <strong>Save &amp; Sync Now</strong>.
-              </p>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 text-xs">
-                <div>
-                  <label class="block font-bold mb-1">Google Apps Script Web App URL</label>
-                  <input id="gs-url-input" value="${this.esc(s.googleScriptUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />
-                </div>
-                <div>
-                  <label class="block font-bold mb-1">Google Sheet ID (Optional Reference)</label>
-                  <input id="gs-sheet-id-input" value="${this.esc(s.googleSheetId || '')}" placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />
-                </div>
-              </div>
-
-              <div class="flex flex-wrap gap-2 mb-5">
-                <button onclick="app.saveSheetsConfigModal()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold hover:bg-[#C5A059]">Save &amp; Sync Now</button>
-                <button onclick="app.copyGoogleAppsScript()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">Copy Apps Script Code</button>
-              </div>
-
-              <div class="bg-stone-900 text-stone-200 p-4 rounded-2xl text-[11px] font-mono overflow-x-auto max-h-60">
-                <pre>${this.esc(GOOGLE_APPS_SCRIPT_CODE)}</pre>
-              </div>
+      renderStaffLogin() {
+        return `<section class="max-w-xl mx-auto my-12 sm:my-20 px-4 fade-in">
+          <div class="bg-white border border-stone-200 rounded-3xl shadow-xl overflow-hidden">
+            <div class="bg-[#141414] text-white p-8 sm:p-10">
+              <p class="text-[10px] uppercase tracking-[0.25em] gold-text font-bold mb-3">Agio Photography • Studio Console</p>
+              <h1 class="font-serif-editorial text-3xl font-semibold">Staff &amp; Admin Login</h1>
+              <p class="text-sm text-stone-300 mt-3 leading-6">Sign in to view bookings loaded from Google Sheets.</p>
             </div>
+            <form onsubmit="app.submitStaffLogin(event)" class="p-8 sm:p-10 space-y-5">
+              <div><label class="block text-xs font-bold mb-2">Work Email</label><input name="email" type="email" required value="admin@agiophotography.com" class="w-full px-4 py-3 rounded-xl border border-stone-300" /></div>
+              <div><label class="block text-xs font-bold mb-2">Password</label><input name="password" type="password" required value="agio1234" class="w-full px-4 py-3 rounded-xl border border-stone-300" /></div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-[#141414] text-white text-sm font-bold hover:bg-[#C5A059] transition">Sign In</button>
+              <div class="text-right text-xs text-stone-500">
+                <button type="button" onclick="app.setView('public','home')" class="underline">Return to website</button>
+              </div>
+            </form>
           </div>
-        `;
+        </section>`;
       },
 
-      async saveSheetsConfigModal() {
-        this.state.settings.googleScriptUrl = document.getElementById('gs-url-input').value.trim();
-        this.state.settings.googleSheetId = document.getElementById('gs-sheet-id-input').value.trim();
-        this.saveLocal(false);
-        await this.pullFromGoogleSheet(false);
+      async submitStaffLogin(e) {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        this.staffToken = 'gs_session_' + Date.now();
+        this.staffUser = { name: 'Studio Admin', email: fd.get('email'), role: 'Administrator' };
+        await this.pullFromGoogleSheet(true);
+        this.view = 'admin';
+        this.render();
       },
 
-      copyGoogleAppsScript() {
-        navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_CODE);
-        this.toast('Google Apps Script code copied to clipboard!');
+      logoutStaff() {
+        this.staffToken = null;
+        this.staffUser = null;
+        this.view = 'public';
+        this.publicPage = 'home';
+        this.render();
       },
 
-      // =======================================================================
-      // 10. ADMINISTRATIVE DASHBOARD
-      // =======================================================================
       renderAdminDashboard() {
         if (!this.staffUser || !this.staffToken) return this.renderStaffLogin();
         const cur = this.state.settings.currency;
-        const today = new Date().toISOString().split('T')[0];
         const appts = this.state.appointments;
-
-        let tabs = [
-          { id: 'overview', label: 'Overview' },
-          { id: 'bookings', label: 'Bookings & Payments' },
-          { id: 'calendar', label: 'Calendar & Blocks' },
-          { id: 'services', label: 'Services & Packages' },
-          { id: 'staff', label: 'Photographers & Staff' },
-          { id: 'customers', label: 'Customer CRM' },
-          { id: 'reviews', label: 'Reviews Moderation' },
-          { id: 'reports', label: 'Reports & CSV' },
-          { id: 'settings', label: 'Settings & Sheets' }
-        ];
-        if (this.staffUser.role === 'Photographer' || this.staffUser.role === 'Staff') {
-          tabs = tabs.filter((t) => ['overview', 'bookings', 'calendar'].includes(t.id));
-          if (!tabs.some((t) => t.id === this.adminTab)) this.adminTab = 'overview';
-        }
-
         return `
-          <div class="min-h-[85vh] bg-stone-100/70 flex flex-col lg:flex-row fade-in">
-            <aside class="w-full lg:w-64 bg-[#141414] text-stone-300 p-4 lg:p-5 shrink-0">
-              <div class="mb-5 px-2">
-                <p class="text-[10px] uppercase tracking-[0.2em] gold-text font-semibold">Studio Console</p>
-                <h2 class="font-serif-editorial text-lg text-white font-semibold">${this.esc(this.staffUser.name)}</h2>
-                <p class="text-[10px] text-stone-400 mt-1">${this.esc(this.staffUser.role)} · ${this.esc(this.staffUser.email)}</p>
-                <button onclick="app.logoutStaff()" class="mt-3 text-[11px] text-rose-300 hover:text-white underline">Sign out</button>
-              </div>
-              <nav class="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0">
-                ${tabs.map((t) => `
-                  <button onclick="app.adminTab='${t.id}'; app.render()" class="px-3.5 py-2.5 rounded-xl text-xs font-medium text-left whitespace-nowrap transition ${this.adminTab === t.id ? 'gold-bg text-white font-semibold' : 'hover:bg-stone-800'}">
-                    ${t.label}
-                  </button>
-                `).join('')}
-              </nav>
-            </aside>
-
-            <div class="flex-1 p-4 sm:p-8 max-w-7xl overflow-x-hidden">
-              ${this.adminTab === 'overview' ? this.renderAdminOverview(cur, today, appts) : ''}
-              ${this.adminTab === 'bookings' ? this.renderAdminBookings(cur, appts) : ''}
-              ${this.adminTab === 'calendar' ? this.renderAdminCalendar(appts) : ''}
-              ${this.adminTab === 'services' ? this.renderAdminServices(cur) : ''}
-              ${this.adminTab === 'staff' ? this.renderAdminStaff(appts) : ''}
-              ${this.adminTab === 'customers' ? this.renderAdminCustomers(cur, appts) : ''}
-              ${this.adminTab === 'reviews' ? this.renderAdminReviews() : ''}
-              ${this.adminTab === 'reports' ? this.renderAdminReports(cur, appts) : ''}
-              ${this.adminTab === 'settings' ? this.renderAdminSettings() : ''}
-            </div>
-          </div>
-        `;
-      },
-
-      renderAdminOverview(cur, today, appts) {
-        const rev = appts.reduce((s, a) => s + Number(a.amountPaid || 0), 0);
-        const out = appts.filter((a) => a.status !== 'Cancelled').reduce((s, a) => s + Number(a.balanceRemaining || 0), 0);
-        const kpis = [
-          { label: 'Total Bookings', val: appts.length },
-          { label: "Today's Shoots", val: appts.filter((a) => a.date === today && a.status !== 'Cancelled').length },
-          { label: 'Upcoming', val: appts.filter((a) => a.date >= today && a.status !== 'Cancelled').length },
-          { label: 'Pending', val: appts.filter((a) => a.status === 'Pending').length },
-          { label: 'Confirmed', val: appts.filter((a) => a.status === 'Confirmed').length },
-          { label: 'Cancelled', val: appts.filter((a) => a.status === 'Cancelled').length },
-          { label: 'Verified Revenue', val: `${cur}${rev.toLocaleString()}` },
-          { label: 'Outstanding', val: `${cur}${out.toLocaleString()}` },
-          { label: 'Customers', val: this.state.customers.length }
-        ];
-        return `
-          <div class="space-y-6">
-            <div class="flex flex-wrap justify-between items-center gap-4">
-              <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold">Executive Overview</h1>
-              <div class="flex gap-2">
-                <button onclick="app.pullFromGoogleSheet()" class="px-4 py-2 rounded-xl border border-stone-300 bg-white text-xs font-semibold">Sync from Google Sheets</button>
-                <button onclick="app.openSheetsSetupModal()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">Google Sheets Setup</button>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-              ${kpis.map((k) => `
-                <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm">
-                  <p class="text-[11px] font-semibold uppercase tracking-wider text-stone-400">${k.label}</p>
-                  <p class="text-2xl font-bold mt-2">${k.val}</p>
+          <div class="min-h-[85vh] bg-stone-100/70 p-4 sm:p-8 fade-in">
+            <div class="max-w-7xl mx-auto space-y-6">
+              <div class="flex flex-wrap justify-between items-center gap-4">
+                <div>
+                  <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold">Bookings from Google Sheets (${appts.length})</h1>
+                  <p class="text-xs text-stone-500">Signed in as ${this.esc(this.staffUser.email)}</p>
                 </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      },
-
-      renderAdminBookings(cur, appts) {
-        return `
-          <div class="space-y-6">
-            <div class="flex justify-between items-center">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Appointments &amp; Payments</h1>
-              <button onclick="app.startBooking()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">+ New Booking</button>
-            </div>
-            <div class="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-stone-50 border-b text-stone-500 uppercase">
-                  <tr>
-                    <th class="py-3 px-4">Ref / Client</th>
-                    <th class="py-3 px-4">Package &amp; Artist</th>
-                    <th class="py-3 px-4">Date &amp; Time</th>
-                    <th class="py-3 px-4">Paid / Balance</th>
-                    <th class="py-3 px-4">Status</th>
-                    <th class="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y">
-                  ${appts.map((a) => `
+                <div class="flex gap-2">
+                  <button onclick="app.pullFromGoogleSheet()" class="px-4 py-2 rounded-xl bg-white border text-xs font-semibold">Refresh Sheet</button>
+                  <button onclick="app.logoutStaff()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">Sign Out</button>
+                </div>
+              </div>
+              <div class="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-stone-50 border-b text-stone-500 uppercase">
                     <tr>
-                      <td class="py-3 px-4"><strong class="gold-text block">${this.esc(a.bookingRef)}</strong>${this.esc(a.clientName)}</td>
-                      <td class="py-3 px-4"><strong>${this.esc(a.serviceName)}</strong><span class="block text-stone-500">${this.esc(a.photographerName)}</span></td>
-                      <td class="py-3 px-4">${a.date} • ${this.formatTime12(a.startTime)}</td>
-                      <td class="py-3 px-4"><span class="text-emerald-700 font-bold block">Paid: ${cur}${Number(a.amountPaid || 0).toLocaleString()}</span>Bal: ${cur}${Number(a.balanceRemaining || 0).toLocaleString()}</td>
-                      <td class="py-3 px-4">
-                        <select onchange="app.updateApptStatus('${a.id}', this.value)" class="border rounded-lg px-2 py-1 font-semibold">
-                          ${['Pending', 'Confirmed', 'Completed', 'Cancelled'].map((st) => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-                        </select>
-                      </td>
-                      <td class="py-3 px-4 text-right space-x-2">
-                        <button onclick="app.openRecordPaymentModal('${a.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">Verify Payment</button>
-                        <button onclick="app.openReceiptModal('${a.id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 font-semibold">Receipt</button>
-                      </td>
+                      <th class="py-3 px-4">Ref</th>
+                      <th class="py-3 px-4">Client</th>
+                      <th class="py-3 px-4">Package</th>
+                      <th class="py-3 px-4">Date &amp; Time</th>
+                      <th class="py-3 px-4">Amount</th>
+                      <th class="py-3 px-4">Status</th>
                     </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      },
-
-      async updateApptStatus(id, status) {
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        a.status = status;
-        a.updatedAt = new Date().toISOString();
-        this.saveLocal(false);
-        try {
-          await this.upsertSheetRecords('Bookings', [a]);
-          this.toast(`Booking ${a.bookingRef} marked ${status}`);
-          this.render();
-        } catch (err) {
-          this.toast(err.message, 'error');
-        }
-      },
-
-      openRecordPaymentModal(id) {
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-              <h3 class="font-serif-editorial text-xl font-semibold mb-2">Record Verified Payment</h3>
-              <form onsubmit="app.saveVerifiedPayment(event, '${a.id}')" class="space-y-3 text-xs">
-                <input name="amount" type="number" required value="${a.balanceRemaining || a.depositAmount}" class="w-full px-3 py-2 rounded-xl border" />
-                <select name="method" class="w-full px-3 py-2 rounded-xl border">
-                  <option>Paystack</option><option>Flutterwave</option><option>Stripe</option><option>PayPal</option><option>Bank Transfer</option>
-                </select>
-                <input name="reference" required placeholder="Verified Transaction Reference ID *" class="w-full px-3 py-2 rounded-xl border" />
-                <div class="flex justify-end gap-2 pt-2">
-                  <button type="button" onclick="app.closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button>
-                  <button type="submit" class="px-5 py-2 bg-emerald-700 text-white rounded-xl font-semibold">Confirm Payment</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        `;
-      },
-
-      async saveVerifiedPayment(e, id) {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        const amt = Number(fd.get('amount'));
-        const method = String(fd.get('method') || '').trim();
-        const reference = String(fd.get('reference') || '').trim();
-        const remaining = Number(a.balanceRemaining ?? (Number(a.totalAmount) - Number(a.amountPaid || 0)));
-
-        if (!Number.isFinite(amt) || amt <= 0 || amt > remaining) {
-          this.toast('Enter a valid amount that does not exceed the outstanding balance.', 'error');
-          return;
-        }
-        if (!reference || !method) {
-          this.toast('Payment method and transaction reference are required.', 'error');
-          return;
-        }
-
-        a.amountPaid = Number(a.amountPaid || 0) + amt;
-        a.balanceRemaining = Math.max(0, Number(a.totalAmount) - a.amountPaid);
-        a.paymentStatus = a.balanceRemaining === 0 ? 'Paid in Full' : 'Deposit Paid';
-        a.paymentHistory = [
-          ...(a.paymentHistory || []),
-          { amount: amt, method, reference, recordedAt: new Date().toISOString(), recordedBy: this.staffUser?.email || 'Administrator' }
-        ];
-        if (a.status === 'Pending') a.status = 'Confirmed';
-        a.updatedAt = new Date().toISOString();
-
-        this.saveLocal(false);
-        await this.upsertSheetRecords('Bookings', [a]);
-        this.closeModal();
-        this.toast('Verified payment recorded in Google Sheets.');
-        this.render();
-      },
-
-      renderAdminCalendar(appts) {
-        const activeAppts = appts.filter((a) => a.status !== 'Cancelled' && (this.calPhotog === 'all' || a.photographerId === this.calPhotog));
-        const start = new Date(this.calDate + 'T00:00:00');
-        const weekDays = Array.from({ length: 7 }, (_, i) => {
-          const d = new Date(start);
-          d.setDate(start.getDate() + i);
-          return d.toISOString().split('T')[0];
-        });
-
-        return `
-          <div class="space-y-6">
-            <div class="flex flex-wrap justify-between items-center gap-3">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Studio &amp; Staff Calendar</h1>
-              <div class="flex flex-wrap gap-2">
-                <select onchange="app.calPhotog=this.value; app.render()" class="px-3 py-2 rounded-xl bg-white border text-xs font-semibold">
-                  <option value="all">All Photographers</option>
-                  ${this.state.photographers.map((p) => `<option value="${p.id}" ${this.calPhotog === p.id ? 'selected' : ''}>${this.esc(p.name)}</option>`).join('')}
-                </select>
-                <input type="date" value="${this.calDate}" onchange="app.calDate=this.value; app.render()" class="px-3 py-2 rounded-xl bg-white border text-xs font-semibold" />
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-7 gap-3">
-              ${weekDays.map((dStr) => {
-                const list = activeAppts.filter((a) => a.date === dStr);
-                const blocked = this.state.blockedSlots.some((b) => b.date === dStr && b.fullDay);
-                return `
-                  <div class="bg-white rounded-2xl border p-3.5 min-h-[200px] ${blocked ? 'border-rose-300 bg-rose-50/40' : 'border-stone-200'}">
-                    <span class="text-[11px] font-bold gold-text block">${new Date(dStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                    <span class="text-xs font-semibold block pb-2 mb-2 border-b">${dStr}</span>
-                    ${blocked ? '<span class="block text-[10px] font-bold text-rose-600 mb-2">Blocked Day</span>' : ''}
-                    <div class="space-y-2">
-                      ${list.map((a) => `<div class="p-2 rounded-lg bg-[#141414] text-white text-[11px]"><strong class="gold-text block">${this.formatTime12(a.startTime)}</strong>${this.esc(a.clientName)}</div>`).join('')}
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-
-            <div class="bg-white p-6 rounded-2xl border border-stone-200">
-              <h3 class="font-serif-editorial text-lg font-semibold mb-4">Block Unavailable Date</h3>
-              <form onsubmit="app.addBlockedDate(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                <select name="photographerId" class="px-3 py-2 rounded-xl border">
-                  <option value="all">All Studio Staff</option>
-                  ${this.state.photographers.map((p) => `<option value="${p.id}">${this.esc(p.name)}</option>`).join('')}
-                </select>
-                <input name="date" type="date" required value="${this.calDate}" class="px-3 py-2 rounded-xl border" />
-                <input name="reason" required placeholder="Reason (Holiday, Maintenance...)" class="px-3 py-2 rounded-xl border" />
-                <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 text-white font-semibold">+ Block Date</button>
-              </form>
-              <div class="mt-4 space-y-2 text-xs">
-                ${this.state.blockedSlots.map((b, i) => `
-                  <div class="flex justify-between p-2.5 rounded-xl bg-stone-50 border">
-                    <span><strong>${b.date}</strong> — ${this.esc(b.reason)}</span>
-                    <button onclick="app.removeBlockedDate(${i})" class="text-rose-600 font-semibold">Remove</button>
-                  </div>
-                `).join('')}
+                  </thead>
+                  <tbody class="divide-y">
+                    ${appts.map((a) => `
+                      <tr>
+                        <td class="py-3 px-4 font-bold gold-text">${this.esc(a.bookingRef)}</td>
+                        <td class="py-3 px-4"><strong>${this.esc(a.clientName)}</strong><span class="block text-stone-500">${this.esc(a.clientEmail)} • ${this.esc(a.clientPhone)}</span></td>
+                        <td class="py-3 px-4">${this.esc(a.serviceName)}</td>
+                        <td class="py-3 px-4">${this.esc(a.date)} • ${this.formatTime12(a.startTime)}</td>
+                        <td class="py-3 px-4 font-semibold">${cur}${Number(a.totalAmount || 0).toLocaleString()}</td>
+                        <td class="py-3 px-4">${this.esc(a.status || 'Pending')}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
         `;
-      },
-
-      async addBlockedDate(e) {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const block = {
-          id: 'blk_' + Date.now(),
-          photographerId: fd.get('photographerId'),
-          date: fd.get('date'),
-          fullDay: true,
-          reason: fd.get('reason')
-        };
-        this.state.blockedSlots.push(block);
-        this.saveLocal(false);
-        await this.upsertSheetRecords('BlockedSlots', [block]);
-        this.toast('Date blocked in Google Sheets!');
-        this.render();
-      },
-
-      async removeBlockedDate(idx) {
-        const removed = this.state.blockedSlots.splice(idx, 1)[0];
-        this.saveLocal(false);
-        if (removed?.id) await this.deleteSheetRecord(removed.id);
-        this.render();
-      },
-
-      renderAdminServices(cur) {
-        return `
-          <div class="space-y-6">
-            <div class="flex justify-between items-center">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Photography Services (${this.state.services.length})</h1>
-              <button onclick="app.openServiceFormModal()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">+ Add Service</button>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-              ${this.state.services.map((s, idx) => `
-                <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm flex flex-col">
-                  <img src="${this.esc(s.imageUrl)}" class="h-44 w-full object-cover" />
-                  <div class="p-5 flex-1 flex flex-col">
-                    <div class="flex justify-between items-start gap-2">
-                      <h3 class="font-serif-editorial text-lg font-semibold">${this.esc(s.name)}</h3>
-                      <span class="font-bold gold-text">${cur}${Number(s.price).toLocaleString()}</span>
-                    </div>
-                    <p class="text-xs text-stone-500 mt-1 line-clamp-2 flex-1">${this.esc(s.description)}</p>
-                    <div class="mt-4 pt-3 border-t flex justify-between text-xs">
-                      <span>${s.durationMinutes}m • ${s.depositPercent}% dep</span>
-                      <div class="space-x-2">
-                        <button onclick="app.openServiceFormModal('${s.id}')" class="font-semibold gold-text">Edit</button>
-                        <button onclick="app.deleteService(${idx})" class="text-rose-600 font-semibold">Delete</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      },
-
-      async deleteService(idx) {
-        const removed = this.state.services.splice(idx, 1)[0];
-        this.saveLocal(false);
-        if (removed?.id) await this.deleteSheetRecord(removed.id);
-        this.render();
-      },
-
-      openServiceFormModal(id = null) {
-        const srv = id ? this.state.services.find((s) => s.id === id) : { name: '', category: 'Portraits', description: '', imageUrl: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=900&q=80', price: 1500, durationMinutes: 90, depositPercent: 40 };
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl">
-              <h3 class="font-serif-editorial text-xl font-semibold mb-4">${id ? 'Edit Service' : 'New Photography Service'}</h3>
-              <form onsubmit="app.saveServiceForm(event, '${id || ''}')" class="space-y-3 text-xs">
-                <input name="name" required value="${this.esc(srv.name)}" placeholder="Service Name *" class="w-full px-3 py-2 rounded-xl border" />
-                <div class="grid grid-cols-2 gap-3">
-                  <input name="category" value="${this.esc(srv.category)}" placeholder="Category" class="px-3 py-2 rounded-xl border" />
-                  <input name="imageUrl" value="${this.esc(srv.imageUrl)}" placeholder="Image URL" class="px-3 py-2 rounded-xl border" />
-                </div>
-                <div class="grid grid-cols-3 gap-3">
-                  <input name="price" type="number" required value="${srv.price}" placeholder="Price" class="px-3 py-2 rounded-xl border" />
-                  <input name="durationMinutes" type="number" required value="${srv.durationMinutes}" placeholder="Minutes" class="px-3 py-2 rounded-xl border" />
-                  <input name="depositPercent" type="number" required value="${srv.depositPercent}" placeholder="Deposit %" class="px-3 py-2 rounded-xl border" />
-                </div>
-                <textarea name="description" rows="3" required placeholder="Description" class="w-full px-3 py-2 rounded-xl border">${this.esc(srv.description)}</textarea>
-                <div class="flex justify-end gap-2">
-                  <button type="button" onclick="app.closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button>
-                  <button type="submit" class="px-5 py-2 bg-[#141414] text-white rounded-xl font-semibold">Save Service</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        `;
-      },
-
-      async saveServiceForm(e, id) {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const payload = {
-          id: id || 'srv_' + Date.now(),
-          name: fd.get('name'),
-          category: fd.get('category'),
-          imageUrl: fd.get('imageUrl'),
-          price: Number(fd.get('price')),
-          durationMinutes: Number(fd.get('durationMinutes')),
-          depositPercent: Number(fd.get('depositPercent')),
-          description: fd.get('description'),
-          active: true,
-          photographerIds: this.state.photographers.map((p) => p.id)
-        };
-        let savedObj = payload;
-        if (id) {
-          const idx = this.state.services.findIndex((s) => s.id === id);
-          if (idx >= 0) {
-            this.state.services[idx] = { ...this.state.services[idx], ...payload };
-            savedObj = this.state.services[idx];
-          }
-        } else {
-          this.state.services.unshift(payload);
-        }
-        this.saveLocal(false);
-        await this.upsertSheetRecords('Services', [savedObj]);
-        this.closeModal();
-        this.toast('Service saved to Google Sheets!');
-        this.render();
-      },
-
-      renderAdminStaff(appts) {
-        const canManageAccounts = ['Super Administrator', 'Administrator'].includes(this.staffUser?.role);
-        return `
-          <div class="space-y-6">
-            <div class="flex justify-between items-center">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Photographers &amp; Staff</h1>
-              ${canManageAccounts ? '<button onclick="app.openStaffAccountModal()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">+ Create Staff Account</button>' : ''}
-            </div>
-            ${canManageAccounts ? `
-              <div class="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
-                <div class="flex items-center justify-between"><h2 class="font-semibold">Staff Login Accounts (Google Sheets)</h2><button onclick="app.loadStaffAccounts()" class="text-xs underline">Refresh accounts</button></div>
-                <div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="text-stone-500 border-b"><tr><th class="py-2 pr-3">Name</th><th class="py-2 pr-3">Email</th><th class="py-2 pr-3">Role</th><th class="py-2 pr-3">Status</th><th class="py-2">Action</th></tr></thead><tbody class="divide-y">${this.staffAccounts.map((u) => `<tr><td class="py-3 pr-3 font-semibold">${this.esc(u.name)}</td><td class="py-3 pr-3">${this.esc(u.email)}</td><td class="py-3 pr-3">${this.esc(u.role)}</td><td class="py-3 pr-3">${u.active !== false ? 'Active' : 'Disabled'}</td><td class="py-3"><button onclick="app.toggleStaffAccount('${u.id}', ${u.active === false})" class="underline ${u.active !== false ? 'text-rose-600' : 'text-emerald-700'}">${u.active !== false ? 'Disable' : 'Enable'}</button></td></tr>`).join('')}</tbody></table></div>
-              </div>` : ''}
-            <div class="flex justify-between items-center"><h2 class="font-serif-editorial text-xl font-semibold">Photographer Profiles</h2>${canManageAccounts ? '<button onclick="app.openStaffModal()" class="px-4 py-2 rounded-xl border border-stone-300 text-xs font-semibold">+ Add Photographer Profile</button>' : ''}</div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-              ${this.state.photographers.map((p, idx) => `
-                <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm">
-                  <img src="${this.esc(p.photoUrl)}" class="h-56 w-full object-cover" />
-                  <div class="p-5">
-                    <h3 class="font-serif-editorial text-lg font-semibold">${this.esc(p.name)}</h3>
-                    <p class="text-xs gold-text font-medium">${this.esc(p.title)} (${this.esc(p.role)})</p>
-                    <p class="text-xs text-stone-500 mt-2 line-clamp-2">${this.esc(p.bio)}</p>
-                    <div class="mt-4 pt-3 border-t flex justify-between text-xs">
-                      <span>${appts.filter((a) => a.photographerId === p.id && a.status !== 'Cancelled').length} Active Shoots</span>
-                      <button onclick="app.deletePhotographer(${idx})" class="text-rose-600 font-semibold">Remove</button>
-                    </div>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      },
-
-      async deletePhotographer(idx) {
-        const removed = this.state.photographers.splice(idx, 1)[0];
-        this.saveLocal(false);
-        if (removed?.id) await this.deleteSheetRecord(removed.id);
-        this.render();
-      },
-
-      async loadStaffAccounts(silent = false) {
-        try {
-          const res = await agioSheetsRequest(null);
-          this.staffAccounts = (res?.records || []).filter((r) => r.collection === 'Staff').map((r) => r.data);
-          if (!silent) this.render();
-        } catch (err) {
-          if (!silent) this.toast(err.message, 'error');
-        }
-      },
-
-      openStaffAccountModal() {
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl my-8">
-              <h3 class="font-serif-editorial text-xl font-semibold mb-2">Create Staff Login</h3>
-              <p class="text-xs text-stone-500 mb-4">Stored in Google Sheets for staff dashboard access.</p>
-              <form onsubmit="app.createStaffAccount(event)" class="space-y-3 text-xs">
-                <input name="name" required maxlength="100" placeholder="Full name" class="w-full px-3 py-2.5 rounded-xl border" />
-                <input name="email" type="email" required placeholder="Work email" class="w-full px-3 py-2.5 rounded-xl border" />
-                <select name="role" class="w-full px-3 py-2.5 rounded-xl border"><option>Photographer</option><option>Staff</option><option>Administrator</option></select>
-                <select name="photographerId" class="w-full px-3 py-2.5 rounded-xl border"><option value="">Not linked to a photographer profile</option>${this.state.photographers.map((p) => `<option value="${this.esc(p.id)}">${this.esc(p.name)}</option>`).join('')}</select>
-                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Password (minimum 8 characters)" class="w-full px-3 py-2.5 rounded-xl border" />
-                <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="app.closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button><button type="submit" class="px-5 py-2 bg-emerald-700 text-white rounded-xl font-semibold">Create Account</button></div>
-              </form>
-            </div>
-          </div>`;
-      },
-
-      async createStaffAccount(event) {
-        event.preventDefault();
-        const fd = new FormData(event.target);
-        const staff = {
-          id: 'staff_acc_' + Date.now(),
-          name: String(fd.get('name') || '').trim(),
-          email: String(fd.get('email') || '').trim().toLowerCase(),
-          role: String(fd.get('role') || 'Staff'),
-          photographerId: String(fd.get('photographerId') || ''),
-          password: String(fd.get('password') || ''),
-          active: true,
-          createdAt: new Date().toISOString()
-        };
-        try {
-          await this.upsertSheetRecords('Staff', [staff]);
-          this.staffAccounts.push(staff);
-          this.closeModal();
-          this.render();
-          this.toast('Staff account created in Google Sheets.');
-        } catch (err) {
-          this.toast(err.message, 'error');
-        }
-      },
-
-      async toggleStaffAccount(id, active) {
-        const account = this.staffAccounts.find((u) => u.id === id);
-        if (!account) return;
-        account.active = active;
-        await this.upsertSheetRecords('Staff', [account]);
-        this.render();
-        this.toast(active ? 'Staff account enabled.' : 'Staff account disabled.');
-      },
-
-      openStaffModal() {
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-              <h3 class="font-serif-editorial text-xl font-semibold mb-4">Add Photographer</h3>
-              <form onsubmit="app.saveStaffForm(event)" class="space-y-3 text-xs">
-                <input name="name" required placeholder="Full Name *" class="w-full px-3 py-2 rounded-xl border" />
-                <input name="title" required placeholder="Title (e.g. Portrait Specialist) *" class="w-full px-3 py-2 rounded-xl border" />
-                <input name="email" type="email" required placeholder="Email *" class="w-full px-3 py-2 rounded-xl border" />
-                <input name="phone" required placeholder="Phone *" class="w-full px-3 py-2 rounded-xl border" />
-                <input name="photoUrl" value="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80" placeholder="Photo URL" class="w-full px-3 py-2 rounded-xl border" />
-                <textarea name="bio" rows="2" placeholder="Short Bio" class="w-full px-3 py-2 rounded-xl border"></textarea>
-                <div class="flex justify-end gap-2">
-                  <button type="button" onclick="app.closeModal()" class="px-4 py-2 border rounded-xl">Cancel</button>
-                  <button type="submit" class="px-5 py-2 bg-[#141414] text-white rounded-xl font-semibold">Add Staff</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        `;
-      },
-
-      async saveStaffForm(e) {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const newPhotog = {
-          id: 'staff_' + Date.now(),
-          name: fd.get('name'),
-          title: fd.get('title'),
-          role: 'Photographer',
-          email: fd.get('email'),
-          phone: fd.get('phone'),
-          photoUrl: fd.get('photoUrl'),
-          bio: fd.get('bio'),
-          specialties: ['Portrait Photography'],
-          workingHours: JSON.parse(JSON.stringify(DEFAULT_DATA.photographers[0].workingHours))
-        };
-        this.state.photographers.push(newPhotog);
-        this.saveLocal(false);
-        await this.upsertSheetRecords('Photographers', [newPhotog]);
-        this.closeModal();
-        this.toast('Photographer added to Google Sheets!');
-        this.render();
-      },
-
-      renderAdminCustomers(cur, appts) {
-        return `
-          <div class="space-y-6">
-            <h1 class="font-serif-editorial text-2xl font-semibold">Customer Directory (${this.state.customers.length})</h1>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-              ${this.state.customers.map((c) => {
-                const cAppts = appts.filter((a) => a.clientEmail.toLowerCase() === c.email.toLowerCase());
-                const spend = cAppts.reduce((s, a) => s + Number(a.amountPaid || 0), 0);
-                return `
-                  <div class="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm text-xs space-y-2">
-                    <div class="flex justify-between">
-                      <div><strong class="text-base font-serif-editorial">${this.esc(c.name)}</strong><p class="text-stone-500">${this.esc(c.email)} • ${this.esc(c.phone)}</p></div>
-                      <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold">Paid: ${cur}${spend.toLocaleString()}</span>
-                    </div>
-                    <p>Bookings: <strong>${cAppts.length}</strong> • Preferred: <strong>${this.esc(c.preferredService || 'N/A')}</strong></p>
-                  </div>
-                `;
-              }).join('')}
-              ${this.state.customers.length === 0 ? '<p class="text-xs text-stone-400">Customer profiles populate automatically upon booking.</p>' : ''}
-            </div>
-          </div>
-        `;
-      },
-
-      renderAdminReviews() {
-        return `
-          <div class="space-y-6">
-            <h1 class="font-serif-editorial text-2xl font-semibold">Client Reviews Moderation</h1>
-            <div class="space-y-4">
-              ${this.state.reviews.map((r, idx) => `
-                <div class="bg-white p-6 rounded-2xl border border-stone-200 flex flex-col sm:flex-row justify-between gap-4">
-                  <div>
-                    <p class="font-semibold text-sm">${this.esc(r.clientName)} <span class="text-xs text-stone-400">• ${this.esc(r.serviceName)} • [${r.status}]</span></p>
-                    <p class="text-xs text-stone-600 italic mt-1">"${this.esc(r.comment)}"</p>
-                  </div>
-                  <div class="flex gap-2 shrink-0">
-                    ${r.status !== 'approved' ? `<button onclick="app.approveReview(${idx})" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Approve</button>` : ''}
-                    <button onclick="app.deleteReview(${idx})" class="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-semibold">Delete</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      },
-
-      async approveReview(idx) {
-        const rev = this.state.reviews[idx];
-        if (!rev) return;
-        rev.status = 'approved';
-        this.saveLocal(false);
-        await this.upsertSheetRecords('Reviews', [rev]);
-        this.render();
-      },
-
-      async deleteReview(idx) {
-        const removed = this.state.reviews.splice(idx, 1)[0];
-        this.saveLocal(false);
-        if (removed?.id) await this.deleteSheetRecord(removed.id);
-        this.render();
-      },
-
-      renderAdminReports(cur, appts) {
-        return `
-          <div class="space-y-6">
-            <div class="flex justify-between items-center">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Reports &amp; CSV Export</h1>
-              <button onclick="app.exportBookingsCSV()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">Download CSV Report</button>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-stone-200 text-xs space-y-3">
-              <h3 class="font-serif-editorial text-lg font-semibold">Photographer Performance</h3>
-              ${this.state.photographers.map((p) => {
-                const pAppts = appts.filter((a) => a.photographerId === p.id && a.status !== 'Cancelled');
-                const rev = pAppts.reduce((s, a) => s + Number(a.amountPaid || 0), 0);
-                return `<div class="flex justify-between p-3 rounded-xl bg-stone-50"><strong>${this.esc(p.name)} (${pAppts.length} shoots)</strong><span class="font-bold text-emerald-700">${cur}${rev.toLocaleString()}</span></div>`;
-              }).join('')}
-            </div>
-          </div>
-        `;
-      },
-
-      exportBookingsCSV() {
-        const headers = ['Ref,Client,Email,Service,Photographer,Date,Time,Status,Total,Paid,Balance'];
-        const rows = this.state.appointments.map((a) => `"${a.bookingRef}","${a.clientName}","${a.clientEmail}","${a.serviceName}","${a.photographerName}","${a.date}","${a.startTime}","${a.status}",${a.totalAmount},${a.amountPaid || 0},${a.balanceRemaining || 0}`);
-        const blob = new Blob([headers.concat(rows).join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `agio-photography-bookings-${new Date().toISOString().split('T')[0]}.csv`;
-        link.click();
-      },
-
-      renderAdminSettings() {
-        const s = this.state.settings;
-        return `
-          <form onsubmit="app.saveSettingsForm(event)" class="space-y-6 max-w-4xl">
-            <div class="flex justify-between items-center">
-              <h1 class="font-serif-editorial text-2xl font-semibold">Branding, Gateways &amp; Google Sheets</h1>
-              <button type="submit" class="px-6 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase">Save Settings</button>
-            </div>
-
-            <div class="bg-emerald-950 text-white p-6 rounded-2xl space-y-3 text-xs">
-              <div class="flex justify-between items-center">
-                <span class="font-bold uppercase tracking-wider text-emerald-300">Google Sheets Database Connection</span>
-                <button type="button" onclick="app.openSheetsSetupModal()" class="underline text-emerald-200">View Apps Script &amp; Setup</button>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-emerald-200 mb-1">Google Apps Script Web App URL</label>
-                  <input name="googleScriptUrl" value="${this.esc(s.googleScriptUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-emerald-700 text-white font-mono" />
-                </div>
-                <div>
-                  <label class="block text-emerald-200 mb-1">Google Sheet ID (Optional)</label>
-                  <input name="googleSheetId" value="${this.esc(s.googleSheetId || '')}" placeholder="Spreadsheet ID" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-emerald-700 text-white font-mono" />
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-2 pt-1">
-                <button type="button" onclick="app.pullFromGoogleSheet()" class="px-4 py-2 rounded-xl bg-emerald-600 font-semibold">↓ Pull from Google Sheets</button>
-                <button type="button" onclick="app.pushAllToGoogleSheet()" class="px-4 py-2 rounded-xl bg-white/15 font-semibold">↑ Push Local Data to Google Sheets</button>
-                <button type="button" onclick="app.copyGoogleAppsScript()" class="px-4 py-2 rounded-xl bg-white/10 font-semibold">Copy Apps Script</button>
-              </div>
-            </div>
-
-            <div class="bg-white p-6 rounded-2xl border border-stone-200 space-y-4 text-xs">
-              <h3 class="font-serif-editorial text-lg font-semibold">Studio Brand Identity &amp; Policies</h3>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div><label class="block font-semibold mb-1">Studio Name</label><input name="studioName" value="${this.esc(s.studioName)}" class="w-full px-3 py-2 rounded-xl border" /></div>
-                <div><label class="block font-semibold mb-1">Accent Color</label><input name="accentColor" type="color" value="${this.esc(s.accentColor)}" class="w-full h-9 rounded-xl border" /></div>
-                <div><label class="block font-semibold mb-1">Phone / WhatsApp</label><input name="phone" value="${this.esc(s.phone)}" class="w-full px-3 py-2 rounded-xl border" /></div>
-              </div>
-              <div><label class="block font-semibold mb-1">Booking Policy</label><textarea name="bookingPolicy" rows="2" class="w-full px-3 py-2 rounded-xl border">${this.esc(s.bookingPolicy)}</textarea></div>
-              <div><label class="block font-semibold mb-1">Cancellation Policy</label><textarea name="cancellationPolicy" rows="2" class="w-full px-3 py-2 rounded-xl border">${this.esc(s.cancellationPolicy)}</textarea></div>
-            </div>
-
-            <div class="bg-white p-6 rounded-2xl border border-stone-200 space-y-4 text-xs">
-              <h3 class="font-serif-editorial text-lg font-semibold">Payment Gateway Public Keys</h3>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div><label class="block font-semibold mb-1">Paystack Public Key</label><input name="paystackPublicKey" value="${this.esc(s.gateways.paystackPublicKey || '')}" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
-                <div><label class="block font-semibold mb-1">Flutterwave Public Key</label><input name="flutterwavePublicKey" value="${this.esc(s.gateways.flutterwavePublicKey || '')}" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
-                <div><label class="block font-semibold mb-1">Stripe Publishable Key</label><input name="stripePublishableKey" value="${this.esc(s.gateways.stripePublishableKey || '')}" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
-                <div><label class="block font-semibold mb-1">PayPal Client ID</label><input name="paypalClientId" value="${this.esc(s.gateways.paypalClientId || '')}" class="w-full px-3 py-2 rounded-xl border font-mono" /></div>
-              </div>
-            </div>
-          </form>
-        `;
-      },
-
-      async saveSettingsForm(e) {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const s = this.state.settings;
-        s.studioName = fd.get('studioName');
-        s.accentColor = fd.get('accentColor');
-        s.phone = fd.get('phone');
-        s.bookingPolicy = fd.get('bookingPolicy');
-        s.cancellationPolicy = fd.get('cancellationPolicy');
-        s.googleScriptUrl = fd.get('googleScriptUrl').trim();
-        s.googleSheetId = fd.get('googleSheetId').trim();
-        s.gateways.paystackPublicKey = fd.get('paystackPublicKey').trim();
-        s.gateways.flutterwavePublicKey = fd.get('flutterwavePublicKey').trim();
-        s.gateways.stripePublishableKey = fd.get('stripePublishableKey').trim();
-        s.gateways.paypalClientId = fd.get('paypalClientId').trim();
-        this.saveLocal(false);
-        if (s.googleScriptUrl) {
-          await this.upsertSheetRecords('Settings', [{ id: 'studio_settings', ...s }]);
-        }
-        this.applyBrandTheme();
-        this.toast('All settings saved!');
-        this.render();
       }
     };
 
