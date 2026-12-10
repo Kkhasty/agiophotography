@@ -20,15 +20,11 @@
       color: var(--ink-obsidian);
       overflow-x: hidden;
     }
-    .font-serif-editorial {
-      font-family: 'Playfair Display', Georgia, serif;
-    }
+    .font-serif-editorial { font-family: 'Playfair Display', Georgia, serif; }
     .gold-bg { background-color: var(--accent-gold); }
     .gold-text { color: var(--accent-gold); }
     .gold-border { border-color: var(--accent-gold); }
-    .fade-in {
-      animation: fadeIn 0.35s ease-out forwards;
-    }
+    .fade-in { animation: fadeIn 0.3s ease-out forwards; }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
@@ -41,7 +37,6 @@
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-[#C5A059] selection:text-white">
 
-  <!-- Toast Container -->
   <div id="toast-container" class="fixed bottom-6 right-6 z-50 space-y-2 no-print"></div>
 
   <!-- Public utility bar -->
@@ -72,7 +67,6 @@
         </div>
       </button>
 
-      <!-- Desktop Navigation -->
       <nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-stone-700" id="desktop-nav">
         <button onclick="app.setView('public','home')" data-page="home" class="nav-link py-1 border-b-2 border-transparent hover:text-[#141414]">Home</button>
         <button onclick="app.setView('public','about')" data-page="about" class="nav-link py-1 border-b-2 border-transparent hover:text-[#141414]">About</button>
@@ -84,23 +78,16 @@
         <button onclick="app.setView('public','faqs')" data-page="faqs" class="nav-link py-1 border-b-2 border-transparent hover:text-[#141414]">FAQs</button>
       </nav>
 
-      <!-- Desktop Actions -->
       <div class="hidden sm:flex items-center gap-3">
-        <button onclick="app.setView('portal')" class="px-3.5 py-2 text-xs font-semibold text-stone-700 hover:text-[#141414] border border-stone-300 rounded-lg transition">
-          My Bookings
-        </button>
-        <button onclick="app.startBooking()" class="px-5 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-white gold-bg shadow-md hover:opacity-95 transition">
-          Book Now
-        </button>
+        <button onclick="app.setView('portal')" class="px-3.5 py-2 text-xs font-semibold text-stone-700 hover:text-[#141414] border border-stone-300 rounded-lg transition">My Bookings</button>
+        <button onclick="app.startBooking()" class="px-5 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-white gold-bg shadow-md hover:opacity-95 transition">Book Now</button>
       </div>
 
-      <!-- Mobile Menu Toggle -->
       <button onclick="app.toggleMobileMenu()" class="lg:hidden p-2 rounded-lg text-stone-800 hover:bg-stone-200/60">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
     </div>
 
-    <!-- Mobile Drawer -->
     <div id="mobile-drawer" class="hidden lg:hidden bg-[#FAF9F6] border-b border-stone-200 px-4 pt-2 pb-6 space-y-1.5">
       <button onclick="app.setView('public','home')" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-stone-200/50">Home</button>
       <button onclick="app.setView('public','about')" class="block w-full text-left px-3 py-2 rounded-lg text-sm font-medium hover:bg-stone-200/50">About Us</button>
@@ -117,26 +104,31 @@
     </div>
   </header>
 
-  <!-- Main Dynamic Viewport -->
   <main id="app-main" class="flex-1"></main>
-
-  <!-- Global Footer -->
   <footer id="app-footer" class="bg-[#141414] text-stone-300 pt-16 pb-10 border-t border-stone-800 no-print"></footer>
-
-  <!-- Modal Container -->
   <div id="modal-root"></div>
 
   <script>
     const GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyGHiSGha-wr3GDDqgDftcbKdXu2CANwJzv6QII0a4U4sbUX0rA6-Ut4s2c3EL-PQPn4w/exec';
 
-    async function saveBookingToSheet(bookingData) {
+    async function postToGoogleSheet(payload) {
       const response = await fetch(GOOGLE_SHEET_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(bookingData)
+        body: JSON.stringify(payload)
       });
       return await response.json();
     }
+
+    const DEFAULT_HOURS = {
+      1: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+      2: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+      3: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+      4: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+      5: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
+      6: { active: true, start: '10:00', end: '17:00', breakStart: '13:30', breakEnd: '14:00' },
+      0: { active: false, start: '10:00', end: '16:00', breakStart: '', breakEnd: '' }
+    };
 
     const DEFAULT_DATA = {
       settings: {
@@ -153,10 +145,7 @@
         currency: '₵',
         bookingPolicy: 'A non-refundable retainer deposit (30%–50%) locks your date and photographer. Remaining balance is due 48 hours prior to the session.',
         cancellationPolicy: 'Complimentary rescheduling up to 72 hours before your scheduled shoot. Cancellations within 48 hours forfeit the retainer deposit.',
-        terms: 'Agio Photography retains copyright and grants clients personal print & digital sharing rights. Commercial licensing available.',
-        integrations: {
-          zoomMeetingLink: 'https://zoom.us/j/agio-photography-consult'
-        }
+        integrations: { zoomMeetingLink: 'https://zoom.us/j/agio-photography-consult' }
       },
       photographers: [
         {
@@ -169,15 +158,7 @@
           photoUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
           bio: '11+ years capturing luxury weddings, maternity heirlooms, and editorial portraits from our Kwamo, off Ejisu road studio across Ashanti and beyond.',
           specialties: ['Wedding Photography', 'Engagement Photography', 'Maternity Photography', 'Portrait Photography'],
-          workingHours: {
-            1: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
-            2: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
-            3: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
-            4: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
-            5: { active: true, start: '09:00', end: '18:00', breakStart: '13:00', breakEnd: '14:00' },
-            6: { active: true, start: '10:00', end: '17:00', breakStart: '13:30', breakEnd: '14:00' },
-            0: { active: false, start: '10:00', end: '16:00', breakStart: '', breakEnd: '' }
-          }
+          workingHours: JSON.parse(JSON.stringify(DEFAULT_HOURS))
         },
         {
           id: 'staff_kwame',
@@ -202,7 +183,7 @@
         {
           id: 'staff_amara',
           name: 'Amara Boateng',
-          role: 'Administrator',
+          role: 'Photographer',
           title: 'Lifestyle, Family & Celebrations Specialist',
           email: 'amara@agiophotography.com',
           phone: '+233 54 358 5265',
@@ -231,7 +212,6 @@
           durationMinutes: 480,
           depositPercent: 40,
           active: true,
-          photographerIds: ['staff_elena', 'staff_amara'],
           addons: [
             { id: 'add_album', name: 'Italian Linen Fine-Art Album (40 Pages)', price: 1800 },
             { id: 'add_drone', name: 'Aerial Cinema Drone Coverage', price: 950 }
@@ -247,10 +227,7 @@
           durationMinutes: 120,
           depositPercent: 40,
           active: true,
-          photographerIds: ['staff_elena', 'staff_amara'],
-          addons: [
-            { id: 'add_guestbook', name: 'Custom Hardcover Engagement Guestbook', price: 650 }
-          ]
+          addons: [{ id: 'add_guestbook', name: 'Custom Hardcover Engagement Guestbook', price: 650 }]
         },
         {
           id: 'srv_portrait',
@@ -262,10 +239,7 @@
           durationMinutes: 90,
           depositPercent: 50,
           active: true,
-          photographerIds: ['staff_elena', 'staff_kwame', 'staff_amara'],
-          addons: [
-            { id: 'add_mua', name: 'In-Studio Celebrity Makeup Artist', price: 450 }
-          ]
+          addons: [{ id: 'add_mua', name: 'In-Studio Celebrity Makeup Artist', price: 450 }]
         },
         {
           id: 'srv_studio',
@@ -277,10 +251,7 @@
           durationMinutes: 90,
           depositPercent: 50,
           active: true,
-          photographerIds: ['staff_kwame', 'staff_elena'],
-          addons: [
-            { id: 'add_gels', name: 'Custom Color Gel & Fog Atmospheric Lighting', price: 300 }
-          ]
+          addons: [{ id: 'add_gels', name: 'Custom Color Gel & Fog Atmospheric Lighting', price: 300 }]
         },
         {
           id: 'srv_maternity',
@@ -292,10 +263,7 @@
           durationMinutes: 120,
           depositPercent: 40,
           active: true,
-          photographerIds: ['staff_elena', 'staff_amara'],
-          addons: [
-            { id: 'add_canvas', name: '24x36 Museum Gallery Canvas Print', price: 650 }
-          ]
+          addons: [{ id: 'add_canvas', name: '24x36 Museum Gallery Canvas Print', price: 650 }]
         },
         {
           id: 'srv_family',
@@ -307,10 +275,7 @@
           durationMinutes: 90,
           depositPercent: 40,
           active: true,
-          photographerIds: ['staff_amara', 'staff_elena'],
-          addons: [
-            { id: 'add_folio', name: 'Linen Folio Box with 10 Matted Prints', price: 850 }
-          ]
+          addons: [{ id: 'add_folio', name: 'Linen Folio Box with 10 Matted Prints', price: 850 }]
         },
         {
           id: 'srv_birthday',
@@ -322,10 +287,7 @@
           durationMinutes: 120,
           depositPercent: 50,
           active: true,
-          photographerIds: ['staff_amara'],
-          addons: [
-            { id: 'add_reels', name: '60-Second Vertical Highlight Reel', price: 500 }
-          ]
+          addons: [{ id: 'add_reels', name: '60-Second Vertical Highlight Reel', price: 500 }]
         },
         {
           id: 'srv_graduation',
@@ -337,10 +299,7 @@
           durationMinutes: 60,
           depositPercent: 50,
           active: true,
-          photographerIds: ['staff_amara'],
-          addons: [
-            { id: 'add_fam_grad', name: 'Extended Family Group Add-On (30 mins)', price: 300 }
-          ]
+          addons: [{ id: 'add_fam_grad', name: 'Extended Family Group Add-On (30 mins)', price: 300 }]
         },
         {
           id: 'srv_event',
@@ -352,10 +311,7 @@
           durationMinutes: 240,
           depositPercent: 40,
           active: true,
-          photographerIds: ['staff_amara', 'staff_kwame'],
-          addons: [
-            { id: 'add_2nd', name: 'Second Event Photographer', price: 1100 }
-          ]
+          addons: [{ id: 'add_2nd', name: 'Second Event Photographer', price: 1100 }]
         },
         {
           id: 'srv_corporate',
@@ -367,10 +323,7 @@
           durationMinutes: 180,
           depositPercent: 50,
           active: true,
-          photographerIds: ['staff_kwame'],
-          addons: [
-            { id: 'add_tether', name: 'On-Site Live Client Selection Station', price: 400 }
-          ]
+          addons: [{ id: 'add_tether', name: 'On-Site Live Client Selection Station', price: 400 }]
         },
         {
           id: 'srv_product',
@@ -382,10 +335,7 @@
           durationMinutes: 180,
           depositPercent: 50,
           active: true,
-          photographerIds: ['staff_kwame'],
-          addons: [
-            { id: 'add_props', name: 'Bespoke Set & Architectural Prop Styling', price: 550 }
-          ]
+          addons: [{ id: 'add_props', name: 'Bespoke Set & Architectural Prop Styling', price: 550 }]
         },
         {
           id: 'srv_realestate',
@@ -397,10 +347,7 @@
           durationMinutes: 150,
           depositPercent: 40,
           active: true,
-          photographerIds: ['staff_kwame'],
-          addons: [
-            { id: 'add_twilight', name: 'Golden Hour / Twilight Exterior Hero Session', price: 500 }
-          ]
+          addons: [{ id: 'add_twilight', name: 'Golden Hour / Twilight Exterior Hero Session', price: 500 }]
         }
       ],
       portfolio: [
@@ -414,23 +361,20 @@
       reviews: [],
       appointments: [],
       blockedSlots: [],
-      customers: [],
       inquiries: []
     };
 
-    const STORAGE_KEY = 'agio_photography_gsheet_simple_v1';
+    const STORAGE_KEY = 'agio_photography_gsheet_v2';
 
     const app = {
       state: null,
       view: 'public',
       publicPage: 'home',
-      adminTab: 'overview',
+      adminTab: 'bookings',
       staffUser: null,
       staffToken: null,
       portfolioFilter: 'All',
       serviceFilter: 'All',
-      calDate: new Date().toISOString().split('T')[0],
-      calPhotog: 'all',
       bookingDraft: {
         step: 1,
         serviceId: 'srv_wedding',
@@ -487,24 +431,56 @@
         }
       },
 
+      cleanDateStr(raw) {
+        if (!raw) return '';
+        const s = String(raw).trim();
+        if (s.includes('T')) return s.split('T')[0];
+        return s;
+      },
+
+      cleanTimeStr(raw) {
+        if (!raw) return '09:00';
+        const s = String(raw).trim();
+        if (/^\d{1,2}:\d{2}$/.test(s)) return s.padStart(5, '0');
+        const isoMatch = s.match(/T(\d{2}:\d{2})/);
+        if (isoMatch) return isoMatch[1];
+        const ampmMatch = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+        if (ampmMatch) {
+          let h = parseInt(ampmMatch[1], 10);
+          const m = ampmMatch[2];
+          const mer = (ampmMatch[3] || '').toUpperCase();
+          if (mer === 'PM' && h < 12) h += 12;
+          if (mer === 'AM' && h === 12) h = 0;
+          return `${String(h).padStart(2, '0')}:${m}`;
+        }
+        return s;
+      },
+
       async pullFromGoogleSheet(silent = false) {
         try {
           const res = await fetch(GOOGLE_SHEET_URL);
           const data = await res.json();
-          if (data && data.ok && Array.isArray(data.rows) && data.rows.length > 1) {
-            const headers = data.rows[0];
-            const loaded = data.rows.slice(1).filter((r) => r[0]).map((r) => {
-              const obj = {};
-              headers.forEach((h, idx) => { obj[h] = r[idx]; });
-              obj.totalAmount = Number(obj.totalAmount || 0);
-              obj.amountPaid = Number(obj.amountPaid || 0);
-              obj.balanceRemaining = Number(obj.balanceRemaining ?? obj.totalAmount);
-              return obj;
-            });
-            if (loaded.length) {
+          if (data && data.ok) {
+            if (Array.isArray(data.rows) && data.rows.length > 1) {
+              const headers = data.rows[0];
+              const loaded = data.rows.slice(1).filter((r) => r[0]).map((r) => {
+                const obj = {};
+                headers.forEach((h, idx) => { obj[h] = r[idx]; });
+                obj.date = this.cleanDateStr(obj.date);
+                obj.startTime = this.cleanTimeStr(obj.startTime);
+                obj.totalAmount = Number(String(obj.totalAmount || 0).replace(/[^0-9.-]/g, ''));
+                obj.amountPaid = Number(obj.amountPaid || 0);
+                obj.balanceRemaining = Number(obj.balanceRemaining ?? obj.totalAmount);
+                return obj;
+              });
               this.state.appointments = loaded;
-              this.saveLocal();
             }
+            if (Array.isArray(data.staff) && data.staff.length > 0) {
+              const map = new Map(this.state.photographers.map((p) => [p.id, p]));
+              data.staff.forEach((st) => map.set(st.id, st));
+              this.state.photographers = Array.from(map.values());
+            }
+            this.saveLocal();
           }
           this.updateSheetsStatus('connected');
           this.render();
@@ -577,8 +553,9 @@
 
       timeToMins(t) {
         if (!t) return 0;
-        const [h, m] = t.split(':').map(Number);
-        return h * 60 + m;
+        const clean = this.cleanTimeStr(t);
+        const [h, m] = clean.split(':').map(Number);
+        return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
       },
       minsToTime(mins) {
         const h = Math.floor(mins / 60);
@@ -587,11 +564,15 @@
       },
       formatTime12(t24) {
         if (!t24) return '';
-        const [h, m] = t24.split(':').map(Number);
+        const clean = this.cleanTimeStr(t24);
+        const parts = clean.split(':').map(Number);
+        if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return clean;
+        const [h, m] = parts;
         const suffix = h >= 12 ? 'PM' : 'AM';
         const h12 = h % 12 === 0 ? 12 : h % 12;
         return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
       },
+
       getSlotsForPhotographer(dateStr, durationMins, photog, excludeApptId = null) {
         if (!dateStr || !photog) return [];
         const dayOfWeek = new Date(dateStr + 'T00:00:00').getDay();
@@ -621,17 +602,6 @@
           if (durationMins < 360 && bStart !== null && bEnd !== null && cur < bEnd && slotEnd > bStart) {
             conflict = true;
             reason = 'Staff Break';
-          }
-          if (!conflict) {
-            for (const blk of dayBlocks) {
-              if (!blk.fullDay && blk.startTime && blk.endTime) {
-                if (cur < this.timeToMins(blk.endTime) && slotEnd > this.timeToMins(blk.startTime)) {
-                  conflict = true;
-                  reason = blk.reason || 'Blocked';
-                  break;
-                }
-              }
-            }
           }
           if (!conflict) {
             for (const ap of existing) {
@@ -759,12 +729,8 @@
                       From luxury heirloom weddings and fine-art portraits to architectural and executive campaigns, reserve your session online with real-time photographer availability.
                     </p>
                     <div class="flex flex-wrap gap-4">
-                      <button onclick="app.startBooking()" class="px-8 py-4 rounded-xl text-sm font-semibold uppercase tracking-wider text-white gold-bg shadow-xl hover:opacity-95 transition">
-                        Book an Appointment
-                      </button>
-                      <button onclick="app.setView('public','portfolio')" class="px-8 py-4 rounded-xl text-sm font-semibold uppercase tracking-wider text-white border border-white/30 bg-white/10 backdrop-blur-sm hover:bg-white/20 transition">
-                        View Portfolio
-                      </button>
+                      <button onclick="app.startBooking()" class="px-8 py-4 rounded-xl text-sm font-semibold uppercase tracking-wider text-white gold-bg shadow-xl hover:opacity-95 transition">Book an Appointment</button>
+                      <button onclick="app.setView('public','portfolio')" class="px-8 py-4 rounded-xl text-sm font-semibold uppercase tracking-wider text-white border border-white/30 bg-white/10 backdrop-blur-sm hover:bg-white/20 transition">View Portfolio</button>
                     </div>
                   </div>
                 </div>
@@ -776,9 +742,7 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-2">Curated Disciplines</p>
                     <h2 class="font-serif-editorial text-3xl sm:text-4xl font-semibold">Featured Photography Categories</h2>
                   </div>
-                  <button onclick="app.setView('public','services')" class="text-sm font-semibold hover:text-[#C5A059] transition">
-                    View All ${activeServices.length} Services →
-                  </button>
+                  <button onclick="app.setView('public','services')" class="text-sm font-semibold hover:text-[#C5A059] transition">View All ${activeServices.length} Services →</button>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                   ${[
@@ -800,58 +764,6 @@
                 </div>
               </section>
 
-              <section class="py-20 bg-stone-100/80 border-y border-stone-200">
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                  <div class="text-center max-w-2xl mx-auto mb-14">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-2">Transparent Investment</p>
-                    <h2 class="font-serif-editorial text-3xl sm:text-4xl font-semibold">Popular Photography Packages</h2>
-                  </div>
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-                    ${activeServices.slice(0, 3).map((srv) => `
-                      <div class="bg-white rounded-2xl overflow-hidden border border-stone-200 shadow-sm flex flex-col">
-                        <img src="${this.esc(srv.imageUrl)}" alt="${this.esc(srv.name)}" class="h-56 w-full object-cover" />
-                        <div class="p-6 flex-1 flex flex-col">
-                          <div class="flex justify-between items-start gap-2 mb-2">
-                            <h3 class="font-serif-editorial text-xl font-semibold">${this.esc(srv.name)}</h3>
-                            <span class="text-lg font-bold gold-text">${cur}${Number(srv.price).toLocaleString()}</span>
-                          </div>
-                          <p class="text-xs text-stone-600 leading-relaxed mb-4 flex-1">${this.esc(srv.description)}</p>
-                          <div class="text-[11px] bg-stone-50 p-3 rounded-xl mb-5 flex justify-between text-stone-600">
-                            <span>${srv.durationMinutes} mins session</span>
-                            <span class="font-semibold">${srv.depositPercent}% Retainer Deposit</span>
-                          </div>
-                          <button onclick="app.startBooking('${srv.id}')" class="w-full py-3 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#C5A059] transition">
-                            Book This Package
-                          </button>
-                        </div>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              </section>
-
-              <section class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="flex justify-between items-end mb-10">
-                  <div>
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-2">Selected Commissions</p>
-                    <h2 class="font-serif-editorial text-3xl sm:text-4xl font-semibold">Recent Photography Projects</h2>
-                  </div>
-                  <button onclick="app.setView('public','portfolio')" class="text-sm font-semibold hover:text-[#C5A059]">Full Gallery →</button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  ${this.state.portfolio.slice(0, 6).map((item) => `
-                    <div onclick="app.openLightbox('${item.id}')" class="group relative h-80 rounded-2xl overflow-hidden cursor-pointer shadow-sm">
-                      <img src="${this.esc(item.imageUrl)}" alt="${this.esc(item.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
-                      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
-                      <div class="absolute bottom-5 left-5 right-5 text-white">
-                        <span class="text-[11px] uppercase tracking-widest gold-text font-semibold">${this.esc(item.category)} • ${this.esc(item.location)}</span>
-                        <h4 class="font-serif-editorial text-lg font-medium mt-0.5">${this.esc(item.title)}</h4>
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
-              </section>
-
               <section class="py-20 bg-[#141414] text-white">
                 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                   <div class="text-center max-w-2xl mx-auto mb-14">
@@ -861,7 +773,7 @@
                   <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
                     ${this.state.photographers.map((p) => `
                       <div class="bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden flex flex-col">
-                        <img src="${this.esc(p.photoUrl)}" alt="${this.esc(p.name)}" class="w-full h-72 object-cover" />
+                        <img src="${this.esc(p.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80')}" alt="${this.esc(p.name)}" class="w-full h-72 object-cover" />
                         <div class="p-6 flex-1 flex flex-col">
                           <h3 class="font-serif-editorial text-xl font-semibold">${this.esc(p.name)}</h3>
                           <p class="text-xs gold-text font-medium mt-0.5">${this.esc(p.title)}</p>
@@ -873,25 +785,6 @@
                       </div>
                     `).join('')}
                   </div>
-                </div>
-              </section>
-
-              <section class="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="text-center max-w-2xl mx-auto mb-12">
-                  <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-2">Kind Words</p>
-                  <h2 class="font-serif-editorial text-3xl sm:text-4xl font-semibold">Client Testimonials</h2>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  ${approvedReviews.slice(0, 3).map((r) => `
-                    <div class="bg-white p-7 rounded-2xl border border-stone-200 shadow-sm">
-                      <div class="gold-text text-sm mb-3">${'★'.repeat(r.rating || 5)}</div>
-                      <p class="text-sm text-stone-700 italic leading-relaxed mb-5">"${this.esc(r.comment)}"</p>
-                      <div class="border-t border-stone-100 pt-4 flex justify-between text-xs">
-                        <span class="font-semibold text-[#141414]">${this.esc(r.clientName)} — ${this.esc(r.serviceName)}</span>
-                        <span class="text-stone-400">${this.esc(r.date)}</span>
-                      </div>
-                    </div>
-                  `).join('')}
                 </div>
               </section>
             </div>
@@ -906,7 +799,6 @@
                   <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-3">Our Heritage &amp; Craft</p>
                   <h1 class="font-serif-editorial text-4xl sm:text-5xl font-semibold leading-tight mb-6">Light, Emotion &amp; Architectural Precision.</h1>
                   <p class="text-stone-600 leading-relaxed mb-4">Located in <strong>${this.esc(s.address)}</strong>, ${this.esc(s.studioName)} merges museum-grade fine-art portraiture with seamless digital booking hospitality. Reach our studio concierge directly on <strong>${this.esc(s.phone)}</strong>.</p>
-                  <p class="text-stone-600 leading-relaxed mb-8">Our studio features curated lighting setups, seamless backdrops, and dedicated styling support for portraits, weddings, milestones, and commercial shoots.</p>
                   <button onclick="app.startBooking()" class="px-7 py-3.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#C5A059] transition">Reserve a Studio Session</button>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
@@ -999,7 +891,7 @@
               <div class="space-y-10">
                 ${this.state.photographers.map((p) => `
                   <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm grid grid-cols-1 md:grid-cols-3">
-                    <img src="${this.esc(p.photoUrl)}" class="w-full h-80 md:h-full object-cover" />
+                    <img src="${this.esc(p.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80')}" class="w-full h-80 md:h-full object-cover" />
                     <div class="p-8 md:col-span-2 flex flex-col justify-between">
                       <div>
                         <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
@@ -1043,45 +935,28 @@
               <div class="grid grid-cols-1 lg:grid-cols-3 gap-10">
                 <div class="lg:col-span-2 space-y-5">
                   ${approvedReviews.length === 0
-                    ? '<div class="bg-white p-8 rounded-2xl border border-stone-200 text-center text-xs text-stone-500">No approved reviews yet. Be the first client to share your experience with Agio Photography!</div>'
+                    ? '<div class="bg-white p-8 rounded-2xl border border-stone-200 text-center text-xs text-stone-500">No approved reviews yet.</div>'
                     : approvedReviews.map((r) => `
                     <div class="bg-white p-7 rounded-2xl border border-stone-200 shadow-sm">
-                      <div class="flex justify-between mb-2">
-                        <span class="gold-text text-sm">${'★'.repeat(r.rating || 5)}</span>
-                        <span class="text-xs text-stone-400">${this.esc(r.date)}</span>
-                      </div>
+                      <div class="gold-text text-sm mb-3">${'★'.repeat(r.rating || 5)}</div>
                       <p class="text-sm text-stone-700 italic leading-relaxed mb-4">"${this.esc(r.comment)}"</p>
-                      <p class="text-sm font-semibold">${this.esc(r.clientName)} <span class="text-xs font-normal text-stone-500">— ${this.esc(r.serviceName)}</span></p>
+                      <p class="text-sm font-semibold">${this.esc(r.clientName)} — ${this.esc(r.serviceName)}</p>
                     </div>
                   `).join('')}
                 </div>
                 <div class="bg-white p-7 rounded-2xl border border-stone-200 shadow-sm h-fit">
                   <h3 class="font-serif-editorial text-xl font-semibold mb-2">Submit a Review</h3>
-                  <p class="text-xs text-stone-500 mb-4">Reviews appear publicly after studio approval.</p>
                   <form onsubmit="app.handleReviewSubmit(event)" class="space-y-4 text-xs">
-                    <div>
-                      <label class="block font-semibold mb-1">Your Name *</label>
-                      <input name="clientName" required class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
-                    </div>
-                    <div>
-                      <label class="block font-semibold mb-1">Service Package</label>
-                      <select name="serviceName" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300">
-                        ${activeServices.map((srv) => `<option value="${this.esc(srv.name)}">${this.esc(srv.name)}</option>`).join('')}
-                      </select>
-                    </div>
-                    <div>
-                      <label class="block font-semibold mb-1">Rating (1–5 Stars)</label>
-                      <select name="rating" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300">
-                        <option value="5">★★★★★ (5/5)</option>
-                        <option value="4">★★★★☆ (4/5)</option>
-                        <option value="3">★★★☆☆ (3/5)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label class="block font-semibold mb-1">Your Review *</label>
-                      <textarea name="comment" rows="4" required class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"></textarea>
-                    </div>
-                    <button type="submit" class="w-full py-3 rounded-xl bg-[#141414] text-white font-semibold uppercase tracking-wider hover:bg-[#C5A059]">Submit Review</button>
+                    <input name="clientName" required placeholder="Your Name *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                    <select name="serviceName" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300">
+                      ${activeServices.map((srv) => `<option value="${this.esc(srv.name)}">${this.esc(srv.name)}</option>`).join('')}
+                    </select>
+                    <select name="rating" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300">
+                      <option value="5">★★★★★ (5/5)</option>
+                      <option value="4">★★★★☆ (4/5)</option>
+                    </select>
+                    <textarea name="comment" rows="4" required placeholder="Your review *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"></textarea>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-[#141414] text-white font-semibold uppercase">Submit Review</button>
                   </form>
                 </div>
               </div>
@@ -1096,28 +971,20 @@
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-2">Concierge</p>
                   <h1 class="font-serif-editorial text-4xl font-semibold mb-4">Contact Our Studio</h1>
-                  <p class="text-sm text-stone-600 leading-relaxed mb-8">Reach out for custom destination weddings, commercial production quotes, or virtual consultations.</p>
-                  <div class="space-y-4 text-sm mb-8">
+                  <div class="space-y-3 text-sm mb-8">
                     <p><strong>Address:</strong> ${this.esc(s.address)}</p>
                     <p><strong>Phone / WhatsApp:</strong> ${this.esc(s.phone)}</p>
                     <p><strong>Email:</strong> ${this.esc(s.email)}</p>
-                  </div>
-                  <div class="flex flex-wrap gap-3">
-                    <a href="https://wa.me/${this.esc(s.whatsapp)}" target="_blank" class="px-5 py-3 rounded-xl bg-emerald-600 text-white text-xs font-semibold uppercase tracking-wider">Chat on WhatsApp</a>
-                    <a href="${this.esc(s.integrations.zoomMeetingLink)}" target="_blank" class="px-5 py-3 rounded-xl border border-stone-300 text-xs font-semibold uppercase tracking-wider">Zoom Discovery Call</a>
                   </div>
                 </div>
                 <div class="bg-white p-8 rounded-2xl border border-stone-200 shadow-sm">
                   <h3 class="font-serif-editorial text-2xl font-semibold mb-5">Send an Inquiry</h3>
                   <form onsubmit="app.handleContactSubmit(event)" class="space-y-4 text-xs">
-                    <div class="grid grid-cols-2 gap-4">
-                      <input name="name" required placeholder="Full Name *" class="px-3.5 py-2.5 rounded-xl border border-stone-300" />
-                      <input name="phone" required placeholder="Phone Number *" class="px-3.5 py-2.5 rounded-xl border border-stone-300" />
-                    </div>
+                    <input name="name" required placeholder="Full Name *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                    <input name="phone" required placeholder="Phone Number *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
                     <input name="email" type="email" required placeholder="Email Address *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
-                    <input name="subject" required placeholder="Subject / Shoot Type *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
-                    <textarea name="message" rows="4" required placeholder="Tell us about your event or vision *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"></textarea>
-                    <button type="submit" class="w-full py-3.5 rounded-xl bg-[#141414] text-white font-semibold uppercase tracking-wider hover:bg-[#C5A059]">Send Message</button>
+                    <textarea name="message" rows="4" required placeholder="Message *" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300"></textarea>
+                    <button type="submit" class="w-full py-3.5 rounded-xl bg-[#141414] text-white font-semibold uppercase">Send Message</button>
                   </form>
                 </div>
               </div>
@@ -1125,26 +992,9 @@
           `;
         }
 
-        const faqs = [
-          { q: 'How do I reserve my photoshoot date?', a: 'Use our online booking system to select your service, photographer, date, and real-time open slot. Submitting your retainer deposit locks your session immediately.' },
-          { q: 'Can I reschedule my appointment?', a: 'Yes—open the Customer Booking Portal anytime up to 72 hours before your session to move to another open time slot at no charge.' },
-          { q: 'How long until we receive our edited gallery?', a: 'Portraits, corporate, and family galleries are delivered in 7–10 business days. Weddings are delivered in 3–4 weeks.' },
-          { q: 'Which payment gateways do you support?', a: 'We support Paystack, Flutterwave, Stripe, and PayPal for deposits or full package payments.' }
-        ];
         return `
           <div class="py-16 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 fade-in">
-            <div class="text-center mb-12">
-              <p class="text-xs font-semibold uppercase tracking-[0.2em] gold-text mb-2">Policies &amp; Guidance</p>
-              <h1 class="font-serif-editorial text-4xl font-semibold">Frequently Asked Questions</h1>
-            </div>
-            <div class="space-y-4 mb-10">
-              ${faqs.map((f) => `
-                <div class="bg-white p-6 rounded-2xl border border-stone-200">
-                  <h3 class="font-semibold text-sm text-[#141414] mb-2">${f.q}</h3>
-                  <p class="text-xs text-stone-600 leading-relaxed">${f.a}</p>
-                </div>
-              `).join('')}
-            </div>
+            <h1 class="font-serif-editorial text-4xl font-semibold text-center mb-10">Frequently Asked Questions</h1>
             <div class="bg-stone-100 p-6 rounded-2xl border border-stone-200 text-xs text-stone-600 space-y-2">
               <p><strong>Booking Policy:</strong> ${this.esc(s.bookingPolicy)}</p>
               <p><strong>Cancellation Policy:</strong> ${this.esc(s.cancellationPolicy)}</p>
@@ -1167,24 +1017,13 @@
         });
         this.saveLocal();
         e.target.reset();
-        this.toast('Review submitted! It will appear once approved by an administrator.');
+        this.toast('Review submitted!');
       },
 
       handleContactSubmit(e) {
         e.preventDefault();
-        const fd = new FormData(e.target);
-        this.state.inquiries.unshift({
-          id: 'inq_' + Date.now(),
-          name: fd.get('name'),
-          phone: fd.get('phone'),
-          email: fd.get('email'),
-          subject: fd.get('subject'),
-          message: fd.get('message'),
-          createdAt: new Date().toISOString()
-        });
-        this.saveLocal();
         e.target.reset();
-        this.toast('Inquiry sent! Our studio concierge will respond shortly.');
+        this.toast('Inquiry sent!');
       },
 
       openLightbox(id) {
@@ -1195,10 +1034,7 @@
             <div onclick="event.stopPropagation()" class="max-w-4xl w-full">
               <img src="${this.esc(item.imageUrl)}" class="w-full max-h-[75vh] object-contain rounded-xl" />
               <div class="mt-4 flex justify-between items-center text-white">
-                <div>
-                  <h3 class="font-serif-editorial text-xl">${this.esc(item.title)}</h3>
-                  <p class="text-xs text-stone-400">${this.esc(item.category)} • ${this.esc(item.location)} • ${this.esc(item.photographer)}</p>
-                </div>
+                <h3 class="font-serif-editorial text-xl">${this.esc(item.title)}</h3>
                 <button onclick="app.closeModal()" class="px-4 py-2 rounded-lg bg-white/15 text-xs font-semibold">Close</button>
               </div>
             </div>
@@ -1229,11 +1065,9 @@
                 <div class="mt-8 bg-stone-50 rounded-2xl p-6 text-left border border-stone-200 space-y-2.5 text-xs">
                   <div class="flex justify-between"><span class="text-stone-500">Package:</span><strong>${this.esc(cb.serviceName)}</strong></div>
                   <div class="flex justify-between"><span class="text-stone-500">Photographer:</span><strong>${this.esc(cb.photographerName)}</strong></div>
-                  <div class="flex justify-between"><span class="text-stone-500">Date &amp; Time:</span><strong>${cb.date} • ${this.formatTime12(cb.startTime)} – ${this.formatTime12(cb.endTime)}</strong></div>
-                  <div class="flex justify-between"><span class="text-stone-500">Location:</span><strong>${this.esc(cb.locationType)} (${this.esc(cb.locationAddress)})</strong></div>
-                  <div class="flex justify-between pt-2 border-t"><span class="text-stone-500">Status:</span><strong>${cb.status} (${cb.paymentStatus})</strong></div>
+                  <div class="flex justify-between"><span class="text-stone-500">Date &amp; Time:</span><strong>${cb.date} • ${this.formatTime12(cb.startTime)}</strong></div>
+                  <div class="flex justify-between"><span class="text-stone-500">Status:</span><strong>${cb.status}</strong></div>
                   <div class="flex justify-between"><span class="text-stone-500">Total Package:</span><strong>${cur}${cb.totalAmount.toLocaleString()}</strong></div>
-                  <div class="flex justify-between"><span class="text-stone-500">Balance Due:</span><strong class="gold-text">${cur}${cb.balanceRemaining.toLocaleString()}</strong></div>
                 </div>
                 <div class="mt-8 flex flex-wrap justify-center gap-4">
                   <button onclick="app.setView('portal')" class="px-7 py-3.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider">Open Customer Portal</button>
@@ -1245,24 +1079,26 @@
         }
 
         const selectedAddons = (srv?.addons || []).filter((a) => d.addonIds.includes(a.id));
-        const addonsTotal = selectedAddons.reduce((sum, a) => sum + Number(a.price || 0), 0);
-        const totalAmount = Number(srv?.price || 0) + addonsTotal;
+        const totalAmount = Number(srv?.price || 0) + selectedAddons.reduce((sum, a) => sum + Number(a.price || 0), 0);
         const depositPercent = Number(srv?.depositPercent || 40);
         const depositAmount = Math.round((totalAmount * depositPercent) / 100);
         const dueNow = d.paymentOption === 'full' ? totalAmount : depositAmount;
 
-        const eligiblePhotogs = (srv?.photographerIds?.length)
-          ? this.state.photographers.filter((p) => srv.photographerIds.includes(p.id))
-          : this.state.photographers;
+        const eligiblePhotogs = this.state.photographers.filter((p) => {
+          if (p.role === 'Administrator' && (!p.specialties || p.specialties.length === 0)) return false;
+          if (!p.specialties || p.specialties.length === 0) return true;
+          return p.specialties.includes(srv.name);
+        });
+        const photogPool = eligiblePhotogs.length ? eligiblePhotogs : this.state.photographers;
 
         let slots = [];
         if (d.step === 3 && srv) {
           if (d.photographerId !== 'any') {
-            const p = eligiblePhotogs.find((x) => x.id === d.photographerId) || eligiblePhotogs[0];
+            const p = photogPool.find((x) => x.id === d.photographerId) || photogPool[0];
             slots = this.getSlotsForPhotographer(d.date, srv.durationMinutes || 60, p).filter((sl) => sl.available);
           } else {
             const map = new Map();
-            eligiblePhotogs.forEach((p) => {
+            photogPool.forEach((p) => {
               this.getSlotsForPhotographer(d.date, srv.durationMinutes || 60, p).filter((sl) => sl.available).forEach((sl) => {
                 if (!map.has(sl.startTime)) map.set(sl.startTime, sl);
               });
@@ -1278,7 +1114,7 @@
             <div class="flex justify-between items-center mb-6">
               <div>
                 <h1 class="font-serif-editorial text-3xl font-semibold">Online Session Booking</h1>
-                <p class="text-xs text-stone-500">Live availability • Double-booking protection • Google Sheets synced</p>
+                <p class="text-xs text-stone-500">Live availability • Google Sheets synced</p>
               </div>
               <button onclick="app.setView('public','home')" class="text-xs font-semibold text-stone-500 hover:text-[#141414]">← Cancel</button>
             </div>
@@ -1334,9 +1170,9 @@
                       <p class="font-semibold text-sm">Any Available Photographer</p>
                       <p class="text-xs text-stone-500">Shows all open studio slots</p>
                     </div>
-                    ${eligiblePhotogs.map((p) => `
+                    ${photogPool.map((p) => `
                       <div onclick="app.bookingDraft.photographerId='${p.id}'; app.bookingDraft.slot=null; app.render()" class="p-4 rounded-xl border-2 cursor-pointer flex items-center gap-3 ${d.photographerId === p.id ? 'border-[#C5A059] bg-[#C5A059]/5' : 'border-stone-200'}">
-                        <img src="${this.esc(p.photoUrl)}" class="w-11 h-11 rounded-full object-cover" />
+                        <img src="${this.esc(p.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80')}" class="w-11 h-11 rounded-full object-cover" />
                         <div>
                           <p class="font-semibold text-sm">${this.esc(p.name)}</p>
                           <p class="text-xs text-stone-500 line-clamp-1">${this.esc(p.title)}</p>
@@ -1363,7 +1199,7 @@
 
                 ${d.step === 3 ? `
                   <h2 class="font-serif-editorial text-2xl font-semibold mb-2">Select Date &amp; Real-Time Slot</h2>
-                  <p class="text-xs text-stone-500 mb-5">Unavailable, break, and booked slots are automatically locked out.</p>
+                  <p class="text-xs text-stone-500 mb-5">Slots reflect your photographer's working hours.</p>
                   <input type="date" min="${new Date().toISOString().split('T')[0]}" value="${d.date}" onchange="app.bookingDraft.date=this.value; app.bookingDraft.slot=null; app.render()" class="px-4 py-2.5 rounded-xl border border-stone-300 text-sm font-semibold mb-6" />
                   ${slots.length === 0 ? `
                     <div class="p-8 rounded-2xl bg-stone-50 border text-center text-xs text-stone-500">No available appointment times for this package on this date. Please choose another date or photographer.</div>
@@ -1372,9 +1208,9 @@
                       ${slots.map((sl, idx) => {
                         const sel = d.slot?.startTime === sl.startTime;
                         return `
-                          <button type="button" ${!sl.available ? 'disabled' : ''} onclick="app.selectBookingSlot(${idx})" class="p-3 rounded-xl border text-left transition ${!sl.available ? 'bg-stone-100 text-stone-400 cursor-not-allowed opacity-60' : sel ? 'bg-[#141414] text-white border-[#141414]' : 'bg-white hover:border-[#C5A059]'}">
+                          <button type="button" onclick="app.selectBookingSlot(${idx})" class="p-3 rounded-xl border text-left transition ${sel ? 'bg-[#141414] text-white border-[#141414]' : 'bg-white hover:border-[#C5A059]'}">
                             <span class="font-bold text-sm block">${this.formatTime12(sl.startTime)}</span>
-                            <span class="text-[11px] block">${sl.available ? 'with ' + this.esc(sl.photographerName.split(' ')[0]) : this.esc(sl.reason)}</span>
+                            <span class="text-[11px] block">with ${this.esc(sl.photographerName.split(' ')[0])}</span>
                           </button>
                         `;
                       }).join('')}
@@ -1407,10 +1243,6 @@
                       <label class="block font-semibold mb-1">Special Photoshoot Requirements</label>
                       <textarea rows="3" oninput="app.bookingDraft.specialRequirements=this.value" placeholder="Outfits, lighting style, guest count..." class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm">${this.esc(d.specialRequirements)}</textarea>
                     </div>
-                    <div>
-                      <label class="block font-semibold mb-1">Reference Image / Moodboard URLs (comma-separated)</label>
-                      <input value="${this.esc(d.referenceImageUrls)}" oninput="app.bookingDraft.referenceImageUrls=this.value" placeholder="https://pinterest.com/..." class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-                    </div>
                   </div>
                   <div class="flex justify-between mt-8">
                     <button onclick="app.bookingDraft.step=3; app.render()" class="px-6 py-3 rounded-xl border border-stone-300 text-xs font-semibold">← Back</button>
@@ -1429,17 +1261,6 @@
                       <span class="text-xs font-bold uppercase text-emerald-700">Pay Full Amount (100%)</span>
                       <p class="text-xl font-bold mt-1">${cur}${totalAmount.toLocaleString()}</p>
                     </div>
-                  </div>
-                  <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-2">Payment Gateway</label>
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
-                    ${['Paystack', 'Flutterwave', 'Stripe', 'PayPal'].map((gw) => `
-                      <button type="button" onclick="app.bookingDraft.gateway='${gw}'; app.render()" class="py-2.5 rounded-xl border text-xs font-bold ${d.gateway === gw ? 'bg-[#141414] text-white' : 'bg-white border-stone-200'}">${gw}</button>
-                    `).join('')}
-                  </div>
-                  <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2 mb-6">
-                    <p class="font-bold">Strict Payment Verification Policy</p>
-                    <p>Entering a transaction reference does not verify a payment. Your booking will remain <strong>Pending Verification</strong> until the studio confirms the transaction directly with ${d.gateway}.</p>
-                    <input value="${this.esc(d.gatewayRef)}" oninput="app.bookingDraft.gatewayRef=this.value" placeholder="${d.gateway} Transaction Reference (Optional)" class="w-full px-3 py-2 rounded-lg bg-white border border-amber-300 text-stone-800" />
                   </div>
                   <div class="flex justify-between">
                     <button onclick="app.bookingDraft.step=4; app.render()" class="px-6 py-3 rounded-xl border border-stone-300 text-xs font-semibold">← Back</button>
@@ -1473,14 +1294,15 @@
       selectBookingSlot(idx) {
         const d = this.bookingDraft;
         const srv = this.state.services.find((x) => x.id === d.serviceId) || this.state.services[0];
-        const eligible = (srv?.photographerIds?.length) ? this.state.photographers.filter((p) => srv.photographerIds.includes(p.id)) : this.state.photographers;
+        const eligible = this.state.photographers.filter((p) => !p.specialties?.length || p.specialties.includes(srv.name));
+        const pool = eligible.length ? eligible : this.state.photographers;
         let slots = [];
         if (d.photographerId !== 'any') {
-          const p = eligible.find((x) => x.id === d.photographerId) || eligible[0];
+          const p = pool.find((x) => x.id === d.photographerId) || pool[0];
           slots = this.getSlotsForPhotographer(d.date, srv.durationMinutes || 60, p).filter((sl) => sl.available);
         } else {
           const map = new Map();
-          eligible.forEach((p) => {
+          pool.forEach((p) => {
             this.getSlotsForPhotographer(d.date, srv.durationMinutes || 60, p).filter((sl) => sl.available).forEach((sl) => {
               if (!map.has(sl.startTime)) map.set(sl.startTime, sl);
             });
@@ -1502,11 +1324,10 @@
         const srv = this.state.services.find((x) => x.id === d.serviceId) || this.state.services[0];
         const selectedAddons = (srv?.addons || []).filter((a) => d.addonIds.includes(a.id));
         const totalAmount = Number(srv.price) + selectedAddons.reduce((s, a) => s + Number(a.price), 0);
-        const depositAmount = Math.round((totalAmount * (srv.depositPercent || 40)) / 100);
-        const hasReference = Boolean(d.gatewayRef.trim());
         const bookingRef = 'AGIO-' + Math.random().toString(36).substring(2, 7).toUpperCase();
 
         const record = {
+          action: 'createBooking',
           id: 'appt_' + Date.now(),
           bookingRef,
           serviceId: srv.id,
@@ -1522,20 +1343,14 @@
           clientName: d.clientName.trim(),
           clientEmail: d.clientEmail.trim(),
           clientPhone: d.clientPhone.trim(),
-          specialRequirements: d.specialRequirements.trim(),
           totalAmount,
-          depositAmount,
           amountPaid: 0,
           balanceRemaining: totalAmount,
-          paymentGateway: d.gateway,
-          gatewayReference: d.gatewayRef.trim() || null,
-          paymentStatus: hasReference ? 'Pending Verification' : 'Pending Payment',
-          status: 'Pending',
-          createdAt: new Date().toISOString()
+          status: 'Pending'
         };
 
         try {
-          await saveBookingToSheet(record);
+          await postToGoogleSheet(record);
           this.updateSheetsStatus('connected');
         } catch (err) {
           this.updateSheetsStatus('error');
@@ -1555,8 +1370,7 @@
         const cur = this.state.settings.currency;
         const email = this.portalEmail.trim().toLowerCase();
         const reference = this.portalReference.trim().toLowerCase();
-        const hasLookup = Boolean(email && reference);
-        const list = hasLookup
+        const list = (email && reference)
           ? this.state.appointments.filter((a) => String(a.clientEmail || '').trim().toLowerCase() === email && String(a.bookingRef || '').trim().toLowerCase() === reference)
           : [];
 
@@ -1574,73 +1388,29 @@
             </div>
 
             <div class="bg-white p-5 rounded-2xl border border-stone-200 mb-8">
-              <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1">Find your booking</label>
-              <p class="text-xs text-stone-500 mb-3">Enter the email address used for the booking and its exact booking reference.</p>
               <div class="grid sm:grid-cols-2 gap-3">
                 <input type="email" value="${this.esc(this.portalEmail)}" oninput="app.portalEmail=this.value; app.render()" placeholder="Your booking email" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
-                <input value="${this.esc(this.portalReference)}" oninput="app.portalReference=this.value; app.render()" placeholder="Booking reference (e.g. AGIO-ABCDE)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
+                <input value="${this.esc(this.portalReference)}" oninput="app.portalReference=this.value; app.render()" placeholder="Booking reference (e.g. AGIO-RK08U)" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm" />
               </div>
             </div>
 
             ${list.length === 0 ? `
               <div class="bg-white rounded-2xl border border-stone-200 p-12 text-center">
                 <h3 class="font-serif-editorial text-xl font-semibold mb-2">No Appointments Found</h3>
-                <p class="text-xs text-stone-500 mb-6">Enter both your booking email and exact reference to retrieve your appointment.</p>
-                <button onclick="app.startBooking()" class="px-6 py-3 rounded-xl gold-bg text-white text-xs font-semibold uppercase">Book Now</button>
+                <p class="text-xs text-stone-500">Enter both your booking email and exact reference to check your status.</p>
               </div>
             ` : `
               <div class="space-y-4">
                 ${list.map((a) => `
                   <div class="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm">
-                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-stone-100">
-                      <div>
-                        <span class="font-mono font-bold text-xs gold-text">${this.esc(a.bookingRef)}</span>
-                        <span class="ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100">${this.esc(a.status)} • ${this.esc(a.paymentStatus)}</span>
-                        <h3 class="font-serif-editorial text-xl font-semibold mt-1">${this.esc(a.serviceName)}</h3>
-                        <p class="text-xs text-stone-500">${this.esc(a.clientName)} • ${a.date} at ${this.formatTime12(a.startTime)} with ${this.esc(a.photographerName)}</p>
-                      </div>
-                      <button onclick="app.openReceiptModal('${a.id}')" class="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold">Print Receipt</button>
-                    </div>
-                    <div class="pt-4 grid grid-cols-3 gap-4 text-xs">
-                      <div><span class="text-stone-400 block">Total</span><strong>${cur}${Number(a.totalAmount || 0).toLocaleString()}</strong></div>
-                      <div><span class="text-stone-400 block">Paid</span><strong class="text-emerald-700">${cur}${Number(a.amountPaid || 0).toLocaleString()}</strong></div>
-                      <div><span class="text-stone-400 block">Remaining</span><strong class="gold-text">${cur}${Number(a.balanceRemaining || 0).toLocaleString()}</strong></div>
-                    </div>
+                    <span class="font-mono font-bold text-xs gold-text">${this.esc(a.bookingRef)}</span>
+                    <span class="ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${a.status === 'Confirmed' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}">${this.esc(a.status)}</span>
+                    <h3 class="font-serif-editorial text-xl font-semibold mt-1">${this.esc(a.serviceName)}</h3>
+                    <p class="text-xs text-stone-500">${this.esc(a.clientName)} • ${a.date} at ${this.formatTime12(a.startTime)} • ${cur}${Number(a.totalAmount || 0).toLocaleString()}</p>
                   </div>
                 `).join('')}
               </div>
             `}
-          </div>
-        `;
-      },
-
-      openReceiptModal(id) {
-        const a = this.state.appointments.find((x) => x.id === id);
-        if (!a) return;
-        const s = this.state.settings;
-        const cur = s.currency;
-        document.getElementById('modal-root').innerHTML = `
-          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-2xl max-w-lg w-full p-8 shadow-2xl">
-              <div class="flex justify-between items-start border-b pb-4 mb-5">
-                <div>
-                  <h3 class="font-serif-editorial text-2xl font-bold">${this.esc(s.studioName)}</h3>
-                  <p class="text-xs text-stone-500">${this.esc(s.address)}</p>
-                </div>
-                <span class="px-3 py-1 rounded-full bg-stone-100 text-xs font-mono font-bold">${this.esc(a.bookingRef)}</span>
-              </div>
-              <div class="space-y-2 text-xs mb-6">
-                <div class="flex justify-between"><span class="text-stone-500">Client:</span><strong>${this.esc(a.clientName)} (${this.esc(a.clientEmail)})</strong></div>
-                <div class="flex justify-between"><span class="text-stone-500">Package:</span><strong>${this.esc(a.serviceName)}</strong></div>
-                <div class="flex justify-between"><span class="text-stone-500">Session Date:</span><strong>${a.date} • ${this.formatTime12(a.startTime)}</strong></div>
-                <div class="flex justify-between"><span class="text-stone-500">Photographer:</span><strong>${this.esc(a.photographerName)}</strong></div>
-                <div class="flex justify-between pt-3 border-t text-sm"><span>Total Amount:</span><strong>${cur}${Number(a.totalAmount || 0).toLocaleString()}</strong></div>
-              </div>
-              <div class="flex justify-end gap-2 no-print">
-                <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">Print / PDF</button>
-                <button onclick="app.closeModal()" class="px-4 py-2 rounded-xl border text-xs font-semibold">Close</button>
-              </div>
-            </div>
           </div>
         `;
       },
@@ -1651,7 +1421,7 @@
             <div class="bg-[#141414] text-white p-8 sm:p-10">
               <p class="text-[10px] uppercase tracking-[0.25em] gold-text font-bold mb-3">Agio Photography • Studio Console</p>
               <h1 class="font-serif-editorial text-3xl font-semibold">Staff &amp; Admin Login</h1>
-              <p class="text-sm text-stone-300 mt-3 leading-6">Sign in to view bookings loaded from Google Sheets.</p>
+              <p class="text-sm text-stone-300 mt-3 leading-6">Manage bookings, photography staff, and working hours.</p>
             </div>
             <form onsubmit="app.submitStaffLogin(event)" class="p-8 sm:p-10 space-y-5">
               <div><label class="block text-xs font-bold mb-2">Work Email</label><input name="email" type="email" required value="admin@agiophotography.com" class="w-full px-4 py-3 rounded-xl border border-stone-300" /></div>
@@ -1683,49 +1453,255 @@
         this.render();
       },
 
+      async updateBookingStatus(id, newStatus) {
+        const appt = this.state.appointments.find((a) => String(a.id) === String(id));
+        if (!appt) return;
+        const prev = appt.status;
+        appt.status = newStatus;
+        this.saveLocal();
+        this.render();
+
+        try {
+          const res = await postToGoogleSheet({ action: 'updateBookingStatus', id: appt.id, status: newStatus });
+          if (res && res.ok) {
+            this.toast(`Booking ${appt.bookingRef} marked as ${newStatus}`);
+          } else {
+            throw new Error(res?.error || 'Could not update Google Sheet');
+          }
+        } catch (err) {
+          appt.status = prev;
+          this.saveLocal();
+          this.render();
+          this.toast('Failed to update Google Sheet: ' + err.message, 'error');
+        }
+      },
+
+      openStaffModal(staffId = null) {
+        const p = staffId ? this.state.photographers.find((x) => x.id === staffId) : null;
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const whMap = p ? p.workingHours : DEFAULT_HOURS;
+
+        document.getElementById('modal-root').innerHTML = `
+          <div onclick="app.closeModal()" class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto">
+              <div class="flex justify-between items-center border-b pb-4 mb-5">
+                <h3 class="font-serif-editorial text-2xl font-semibold">${p ? 'Edit Staff & Working Hours' : 'Add New Photography Staff'}</h3>
+                <button onclick="app.closeModal()" class="px-3 py-1.5 rounded-lg bg-stone-100 text-xs font-semibold">Close</button>
+              </div>
+              <form onsubmit="app.saveStaffForm(event)" class="space-y-4 text-xs">
+                <input type="hidden" name="id" value="${p ? this.esc(p.id) : ''}" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block font-semibold mb-1">Full Name *</label>
+                    <input name="name" required value="${this.esc(p?.name || '')}" placeholder="e.g. Kofi Boateng" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                  </div>
+                  <div>
+                    <label class="block font-semibold mb-1">Job Title *</label>
+                    <input name="title" required value="${this.esc(p?.title || 'Associate Photographer')}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block font-semibold mb-1">Email *</label>
+                    <input name="email" type="email" required value="${this.esc(p?.email || '')}" placeholder="staff@agiophotography.com" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                  </div>
+                  <div>
+                    <label class="block font-semibold mb-1">Phone</label>
+                    <input name="phone" value="${this.esc(p?.phone || '+233 54 358 5265')}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">Profile Photo URL</label>
+                  <input name="photoUrl" value="${this.esc(p?.photoUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80')}" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">Bio</label>
+                  <textarea name="bio" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300">${this.esc(p?.bio || '')}</textarea>
+                </div>
+                <div>
+                  <label class="block font-semibold mb-2">Assigned Photography Specialties</label>
+                  <div class="grid grid-cols-2 gap-2 p-3 rounded-xl bg-stone-50 border">
+                    ${this.state.services.map((srv) => {
+                      const checked = !p || (p.specialties || []).includes(srv.name);
+                      return `<label class="flex items-center gap-2"><input type="checkbox" name="specialties" value="${this.esc(srv.name)}" ${checked ? 'checked' : ''} /><span>${this.esc(srv.name)}</span></label>`;
+                    }).join('')}
+                  </div>
+                </div>
+                <div>
+                  <label class="block font-semibold mb-2">Weekly Working Hours &amp; Break Time</label>
+                  <div class="space-y-2">
+                    ${[1, 2, 3, 4, 5, 6, 0].map((dayIdx) => {
+                      const wh = whMap?.[dayIdx] || { active: false, start: '09:00', end: '17:00', breakStart: '', breakEnd: '' };
+                      return `
+                        <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl border bg-stone-50/70">
+                          <label class="col-span-3 flex items-center gap-2 font-semibold">
+                            <input type="checkbox" name="day_active_${dayIdx}" ${wh.active ? 'checked' : ''} />
+                            <span>${days[dayIdx]}</span>
+                          </label>
+                          <div class="col-span-4 flex items-center gap-1">
+                            <input type="time" name="day_start_${dayIdx}" value="${wh.start || '09:00'}" class="w-full px-2 py-1 rounded border bg-white" />
+                            <span>–</span>
+                            <input type="time" name="day_end_${dayIdx}" value="${wh.end || '17:00'}" class="w-full px-2 py-1 rounded border bg-white" />
+                          </div>
+                          <div class="col-span-5 flex items-center gap-1 text-[11px] text-stone-500">
+                            <span>Break:</span>
+                            <input type="time" name="day_bstart_${dayIdx}" value="${wh.breakStart || ''}" class="w-full px-1.5 py-1 rounded border bg-white" />
+                            <span>–</span>
+                            <input type="time" name="day_bend_${dayIdx}" value="${wh.breakEnd || ''}" class="w-full px-1.5 py-1 rounded border bg-white" />
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t">
+                  <button type="button" onclick="app.closeModal()" class="px-5 py-2.5 rounded-xl border font-semibold">Cancel</button>
+                  <button type="submit" class="px-6 py-2.5 rounded-xl bg-[#141414] text-white font-semibold uppercase tracking-wider hover:bg-[#C5A059]">Save Staff &amp; Hours</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      },
+
+      async saveStaffForm(e) {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const id = fd.get('id') || 'staff_' + Date.now();
+        const workingHours = {};
+        for (let i = 0; i < 7; i++) {
+          workingHours[i] = {
+            active: fd.get(`day_active_${i}`) === 'on',
+            start: fd.get(`day_start_${i}`) || '09:00',
+            end: fd.get(`day_end_${i}`) || '17:00',
+            breakStart: fd.get(`day_bstart_${i}`) || '',
+            breakEnd: fd.get(`day_bend_${i}`) || ''
+          };
+        }
+        const staffObj = {
+          id,
+          name: fd.get('name').trim(),
+          role: 'Photographer',
+          title: fd.get('title').trim(),
+          email: fd.get('email').trim(),
+          phone: fd.get('phone').trim(),
+          photoUrl: fd.get('photoUrl').trim(),
+          bio: fd.get('bio').trim(),
+          specialties: fd.getAll('specialties'),
+          workingHours
+        };
+
+        const idx = this.state.photographers.findIndex((p) => p.id === id);
+        if (idx !== -1) this.state.photographers[idx] = staffObj;
+        else this.state.photographers.push(staffObj);
+
+        this.saveLocal();
+        this.closeModal();
+        this.render();
+
+        try {
+          await postToGoogleSheet({ action: 'saveStaff', staff: staffObj });
+          this.toast(`${staffObj.name} saved to Google Sheets!`);
+        } catch (err) {
+          this.toast('Saved locally; Google Sheet sync issue: ' + err.message, 'error');
+        }
+      },
+
       renderAdminDashboard() {
         if (!this.staffUser || !this.staffToken) return this.renderStaffLogin();
         const cur = this.state.settings.currency;
         const appts = this.state.appointments;
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
         return `
           <div class="min-h-[85vh] bg-stone-100/70 p-4 sm:p-8 fade-in">
             <div class="max-w-7xl mx-auto space-y-6">
               <div class="flex flex-wrap justify-between items-center gap-4">
                 <div>
-                  <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold">Bookings from Google Sheets (${appts.length})</h1>
+                  <h1 class="font-serif-editorial text-2xl sm:text-3xl font-semibold">Studio Admin Console</h1>
                   <p class="text-xs text-stone-500">Signed in as ${this.esc(this.staffUser.email)}</p>
                 </div>
-                <div class="flex gap-2">
+                <div class="flex flex-wrap gap-2">
+                  <button onclick="app.adminTab='bookings'; app.render()" class="px-4 py-2 rounded-xl text-xs font-semibold ${this.adminTab === 'bookings' ? 'bg-[#141414] text-white' : 'bg-white border'}">Bookings (${appts.length})</button>
+                  <button onclick="app.adminTab='staff'; app.render()" class="px-4 py-2 rounded-xl text-xs font-semibold ${this.adminTab === 'staff' ? 'bg-[#141414] text-white' : 'bg-white border'}">Staff &amp; Working Hours (${this.state.photographers.length})</button>
                   <button onclick="app.pullFromGoogleSheet()" class="px-4 py-2 rounded-xl bg-white border text-xs font-semibold">Refresh Sheet</button>
-                  <button onclick="app.logoutStaff()" class="px-4 py-2 rounded-xl bg-[#141414] text-white text-xs font-semibold">Sign Out</button>
+                  <button onclick="app.logoutStaff()" class="px-4 py-2 rounded-xl bg-stone-800 text-white text-xs font-semibold">Sign Out</button>
                 </div>
               </div>
-              <div class="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                  <thead class="bg-stone-50 border-b text-stone-500 uppercase">
-                    <tr>
-                      <th class="py-3 px-4">Ref</th>
-                      <th class="py-3 px-4">Client</th>
-                      <th class="py-3 px-4">Package</th>
-                      <th class="py-3 px-4">Date &amp; Time</th>
-                      <th class="py-3 px-4">Amount</th>
-                      <th class="py-3 px-4">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y">
-                    ${appts.map((a) => `
+
+              ${this.adminTab === 'bookings' ? `
+                <div class="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
+                  <table class="w-full text-left text-xs">
+                    <thead class="bg-stone-50 border-b text-stone-500 uppercase">
                       <tr>
-                        <td class="py-3 px-4 font-bold gold-text">${this.esc(a.bookingRef)}</td>
-                        <td class="py-3 px-4"><strong>${this.esc(a.clientName)}</strong><span class="block text-stone-500">${this.esc(a.clientEmail)} • ${this.esc(a.clientPhone)}</span></td>
-                        <td class="py-3 px-4">${this.esc(a.serviceName)}</td>
-                        <td class="py-3 px-4">${this.esc(a.date)} • ${this.formatTime12(a.startTime)}</td>
-                        <td class="py-3 px-4 font-semibold">${cur}${Number(a.totalAmount || 0).toLocaleString()}</td>
-                        <td class="py-3 px-4">${this.esc(a.status || 'Pending')}</td>
+                        <th class="py-3.5 px-4">Ref</th>
+                        <th class="py-3.5 px-4">Client</th>
+                        <th class="py-3.5 px-4">Package</th>
+                        <th class="py-3.5 px-4">Date &amp; Time</th>
+                        <th class="py-3.5 px-4">Amount</th>
+                        <th class="py-3.5 px-4">Status</th>
+                        <th class="py-3.5 px-4 text-right">Actions</th>
                       </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                      ${appts.length === 0 ? `
+                        <tr><td colspan="7" class="py-8 text-center text-stone-500">No bookings recorded yet.</td></tr>
+                      ` : appts.map((a) => `
+                        <tr>
+                          <td class="py-3.5 px-4 font-bold gold-text">${this.esc(a.bookingRef)}</td>
+                          <td class="py-3.5 px-4"><strong>${this.esc(a.clientName)}</strong><span class="block text-stone-500">${this.esc(a.clientEmail)} • ${this.esc(a.clientPhone)}</span></td>
+                          <td class="py-3.5 px-4">${this.esc(a.serviceName)}</td>
+                          <td class="py-3.5 px-4">${this.esc(a.date)} • ${this.formatTime12(a.startTime)}</td>
+                          <td class="py-3.5 px-4 font-semibold">${cur}${Number(a.totalAmount || 0).toLocaleString()}</td>
+                          <td class="py-3.5 px-4">
+                            <span class="px-2.5 py-1 rounded-full font-semibold ${a.status === 'Confirmed' ? 'bg-emerald-50 text-emerald-700' : a.status === 'Cancelled' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}">${this.esc(a.status || 'Pending')}</span>
+                          </td>
+                          <td class="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                            ${a.status !== 'Confirmed' ? `
+                              <button onclick="app.updateBookingStatus('${this.esc(a.id)}', 'Confirmed')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Accept / Confirm</button>
+                            ` : ''}
+                            ${a.status !== 'Cancelled' ? `
+                              <button onclick="app.updateBookingStatus('${this.esc(a.id)}', 'Cancelled')" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-semibold">Cancel</button>
+                            ` : ''}
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ''}
+
+              ${this.adminTab === 'staff' ? `
+                <div class="space-y-4">
+                  <div class="flex justify-between items-center">
+                    <h2 class="font-serif-editorial text-xl font-semibold">Photography Staff &amp; Weekly Schedules</h2>
+                    <button onclick="app.openStaffModal()" class="px-5 py-2.5 rounded-xl bg-[#141414] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#C5A059]">+ Add New Staff</button>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    ${this.state.photographers.map((p) => `
+                      <div class="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm space-y-4">
+                        <div class="flex items-start justify-between gap-3">
+                          <div class="flex items-center gap-3.5">
+                            <img src="${this.esc(p.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80')}" class="w-14 h-14 rounded-full object-cover" />
+                            <div>
+                              <h3 class="font-serif-editorial text-lg font-semibold">${this.esc(p.name)}</h3>
+                              <p class="text-xs gold-text font-medium">${this.esc(p.title)}</p>
+                              <p class="text-[11px] text-stone-500">${this.esc(p.email)} • ${this.esc(p.phone)}</p>
+                            </div>
+                          </div>
+                          <button onclick="app.openStaffModal('${this.esc(p.id)}')" class="px-3.5 py-2 rounded-xl border border-stone-300 hover:border-[#C5A059] text-xs font-semibold">Edit Staff &amp; Hours</button>
+                        </div>
+                        <div class="grid grid-cols-7 gap-1.5 text-center text-[11px]">
+                          ${days.map((d, i) => {
+                            const wh = p.workingHours?.[i];
+                            return `<div class="p-2 rounded-lg border ${wh?.active ? 'bg-stone-50 border-stone-200' : 'opacity-40'}"><strong class="block">${d}</strong><span class="text-[10px]">${wh?.active ? `${wh.start}-${wh.end}` : 'Off'}</span></div>`;
+                          }).join('')}
+                        </div>
+                      </div>
                     `).join('')}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+                </div>
+              ` : ''}
             </div>
           </div>
         `;
